@@ -2,6 +2,7 @@ import type { GameEvent } from '../protocol/events';
 import type { PetRow, PetsSnapshot } from '@shared/pets';
 import { compareToMax, stageGoal } from '../../shared/pets';
 import { NPC_PETS, PET_ROWS, PET_SOURCES } from './petData';
+import { CLIENT_NPC_PETS } from './petMonsters';
 
 /**
  * Pet collection tracker: ranks and soul counters from the game's own pet packets (read-only, from the same
@@ -155,8 +156,9 @@ export class PetBook {
         this.saveProfile();
         return true;
       case 'npc': {
-        const match = NPC_PETS[ev.code];
-        if (!match) {
+        // PetTracker's table first; the game client's table covers what it lacks, above all the dungeon monsters
+        const pet = NPC_PETS[ev.code]?.[0] ?? CLIENT_NPC_PETS[ev.code];
+        if (pet === undefined) {
           this.nearby.delete(ev.id);
           return false;
         }
@@ -164,7 +166,7 @@ export class PetBook {
           const oldest = [...this.nearby].sort((a, b) => a[1].seen - b[1].seen)[0];
           if (oldest) this.nearby.delete(oldest[0]);
         }
-        this.nearby.set(ev.id, { pet: match[0], npc: ev.code, seen: now });
+        this.nearby.set(ev.id, { pet, npc: ev.code, seen: now });
         return true;
       }
       case 'death':
@@ -337,11 +339,13 @@ export class PetBook {
       rows.push(this.row(b.id, b.at));
     }
     // closest to MAX first: sorted before the list is trimmed to the row limit, so the pets nearest to MAX of everything in view show up
-    // (the sort is stable, so equal pets keep the newest first)
-    if (this.opts.sortMax?.() ?? false) {
-      pinned.sort(compareToMax);
-      rows.sort(compareToMax);
-    }
+    // (the sort is stable, so equal pets keep the newest first). In view, the pets you do not own come before everything: a pet you
+    // lack always misses more souls to MAX than one you own, so by MAX alone the row limit would cut exactly the ones to farm.
+    const sortMax = this.opts.sortMax?.() ?? false;
+    const missing = (r: PetRow): number => (r.rank === 0 ? 0 : 1);
+    if (sortMax) pinned.sort(compareToMax);
+    if (mode === 'nearby') rows.sort((a, b) => missing(a) - missing(b) || (sortMax ? compareToMax(a, b) : 0));
+    else if (sortMax) rows.sort(compareToMax);
     rows.unshift(...pinned);
     let collected = 0;
     let maxed = 0;

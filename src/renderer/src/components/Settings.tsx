@@ -444,7 +444,7 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
         <Row title="Ukryj pety na MAX" hint="Pety z maksymalną rangą znikają z listy ostatnich i bliskich.">
           <Switch label="Ukryj pety na MAX" checked={settings.petsHideMaxed} onChange={(v) => api.updateSettings({ petsHideMaxed: v })} />
         </Row>
-        <Row title="Najbliżej MAX na górze" hint="Listy ostatnich i bliskich petów zaczynają się od tych, którym brakuje najmniej dusz do maksymalnej rangi (reszta etapu i kolejne etapy). Wyłączone: najnowsze na górze. Przypięte pety zostają na górze. Wyszukiwarka i mapa mają własne sortowanie.">
+        <Row title="Najbliżej MAX na górze" hint="Listy ostatnich i bliskich petów zaczynają się od tych, którym brakuje najmniej dusz do maksymalnej rangi (reszta etapu i kolejne etapy). Wyłączone: najnowsze na górze. W liście „W pobliżu” pety, których nie masz, są zawsze na samej górze. Przypięte pety zostają na górze. Wyszukiwarka i mapa mają własne sortowanie.">
           <Switch label="Najbliżej MAX na górze" checked={settings.petsSortMax} onChange={(v) => api.updateSettings({ petsSortMax: v })} />
         </Row>
       </Section>

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { readPetTrackerProfiles } from '../src/main/petTrackerImport';
 import { PetBook, emptyPetStore } from '../src/core/pets/petBook';
 import { NPC_PETS } from '../src/core/pets/petData';
+import { CLIENT_NPC_PETS } from '../src/core/pets/petMonsters';
 import { PacketDecoder } from '../src/core/protocol/decoders';
 import { mergeOpcodes } from '../src/core/protocol/opcodes';
 import { compareToMax, soulsToMax } from '../src/shared/pets';
@@ -178,5 +179,42 @@ describe('closest to MAX', () => {
     const pinned = make(true, 2);
     pinned.togglePin(1002);
     expect(ids(pinned)).toEqual([1002, 1003]); // a pin stays on top
+  });
+});
+
+describe('monsters of the pets', () => {
+  it('recognises dungeon monsters, which the older table did not know', () => {
+    const b = book();
+    // "Modified Krall Combatant", seen in a dungeon (log of 2026-11-19): in the client's table only
+    expect(NPC_PETS[2346613]).toBeUndefined();
+    b.apply({ t: 'npc', id: 900, code: 2346613 }, T0);
+    const snap = b.snapshot(T0 + 1000, 'nearby');
+    expect(snap.nearbyCount).toBe(1);
+    expect(snap.rows.map((r) => r.id)).toEqual([1026]);
+  });
+
+  it('names the same pet as the older table for every monster both list', () => {
+    let both = 0;
+    for (const [npc, [pet]] of Object.entries(NPC_PETS)) {
+      const client = CLIENT_NPC_PETS[Number(npc)];
+      if (client === undefined) continue;
+      both++;
+      expect(client, `npc ${npc}`).toBe(pet);
+    }
+    expect(both).toBeGreaterThan(400);
+  });
+
+  it('lists the pets you do not own first among those in view, even when sorted by closest to MAX and trimmed', () => {
+    const codeOf = (pet: number): number => Number(Object.entries(NPC_PETS).find(([, v]) => v[0] === pet)?.[0]);
+    const make = (sortMax: boolean): PetBook => {
+      const b = new PetBook({ store: emptyPetStore(), rowLimit: () => 2, hideMaxed: () => true, sortMax: () => sortMax });
+      b.apply({ t: 'self', id: 1, name: 'SilentDeath', server: 1318, classCode: 18, level: 45 }, T0);
+      feed(b, snapshotPacket(0, [[1002, 2], [1003, 1]], [[1002, 70], [1003, 20]])); // 1005 is not owned
+      [1002, 1003, 1005].forEach((pet, i) => b.apply({ t: 'npc', id: 700 + i, code: codeOf(pet) }, T0 + i * 100));
+      return b;
+    };
+    const ids = (b: PetBook): number[] => b.snapshot(T0 + 1000, 'nearby').rows.map((r) => r.id);
+    expect(ids(make(true))).toEqual([1005, 1002]); // the one you lack, then the closest to MAX; the 2-row limit does not cut it
+    expect(ids(make(false))).toEqual([1005, 1003]); // newest first after it
   });
 });

@@ -72,9 +72,17 @@ function PetLine({ pet, mode, hasMap, reserveMap, onMap }: { pet: PetRow; mode: 
           <span className="truncate text-[13px] font-semibold">{pet.name}</span>
         </span>
         <span className="num flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[10px] text-ink-mute">
-          <span title="Ranga peta" className="shrink-0">Rank {pet.rank === null ? '?' : pet.rank}</span>
+          {pet.rank === 0 ? (
+            <span title="Nie masz jeszcze tego peta" className="shrink-0 rounded-[4px] bg-warm/15 px-1 font-bold text-warm">
+              Nie masz
+            </span>
+          ) : (
+            <span title="Ranga peta" className="shrink-0">
+              Rank {pet.rank === null ? '?' : pet.rank}
+            </span>
+          )}
           <FamilyChip family={pet.family} />
-          {toMax !== null && toMax > 0 && (
+          {pet.rank !== 0 && toMax !== null && toMax > 0 && (
             <span className="text-ink-dim" title="Dusz brakujących do maksymalnej rangi (reszta tego etapu i kolejne)">
               do MAX {toMax}
             </span>
