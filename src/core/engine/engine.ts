@@ -142,6 +142,11 @@ class PlayerTally {
   first: number | null = null;
   /** ... and when he last did: the end of his DPS window once the fight is over. */
   last: number | null = null;
+  /** Healing done to your side (yourself and the party): the heal window works like the damage one. */
+  heal = 0;
+  healHits = 0;
+  healFirst: number | null = null;
+  healLast: number | null = null;
   damage = 0;
   hits = 0;
   crits = 0;
@@ -223,6 +228,22 @@ class Fight {
     if (info.targetId !== undefined) this.targets.set(info.targetId, (this.targets.get(info.targetId) ?? 0) + amount);
     this.last = now;
   }
+  /** A heal on your side. It never starts a fight and never extends one (`last` is the last damage). */
+  addHeal(name: string, amount: number, now: number): void {
+    const t = this.tally(name);
+    if (t.healFirst === null) t.healFirst = now;
+    t.healLast = now;
+    t.heal += amount;
+    t.healHits += 1;
+  }
+  /** Ms after the fight started that this player first healed (0 when he has not). */
+  healJoinedMs(t: PlayerTally): number {
+    return t.healFirst === null ? 0 : Math.max(0, t.healFirst - this.start);
+  }
+  /** Ms after the fight started that this player last healed (the fight's own end when he has not). */
+  healLeftMs(t: PlayerTally): number {
+    return t.healLast === null ? this.last - this.start : Math.max(0, t.healLast - this.start);
+  }
   cast(name: string, skill: number): void {
     const t = this.tally(name);
     t.casts += 1;
@@ -242,6 +263,7 @@ class Fight {
 export function buildDetail(row: EncounterRow, durationMs: number, title: string, ended = true): PlayerDetail {
   // a finished fight counts from his first to his last hit; a live one up to now
   const seconds = dpsSeconds(durationMs, row.joinedMs, ended ? row.lastMs : undefined);
+  const heal = row.heal ?? 0;
   const frac = (n: number): number => (row.hits > 0 ? n / row.hits : 0);
   return {
     name: row.name,
@@ -253,6 +275,8 @@ export function buildDetail(row: EncounterRow, durationMs: number, title: string
     durationMs,
     total: row.damage,
     dps: row.damage / seconds,
+    heal,
+    hps: heal > 0 ? heal / dpsSeconds(durationMs, row.healJoinedMs, ended ? row.healLastMs : undefined) : 0,
     casts: row.casts,
     hits: row.hits,
     crit: frac(row.crits),
@@ -908,6 +932,13 @@ export class Engine {
     return id === this.selfId || this.party.has(name);
   }
 
+  /** Healing counts in the fight that is on (heals before the first hit or after the fight are not part of it). */
+  private onHeal(healer: string, amount: number, now: number): void {
+    const fight = this.meter;
+    if (!fight || now - fight.last > this.idleLimit(fight)) return;
+    fight.addHeal(healer, amount, now);
+  }
+
   private onDamage(ev: Extract<GameEvent, { t: 'damage' }>, now: number): void {
     const { target: targetId, amount, crit } = ev;
     // a summon's hits count for the player who summoned it (as in the game's own and Abyss Logs' meters)
@@ -954,7 +985,14 @@ export class Engine {
     if (this.selfId === null) return; // sides are unknown until we know who we are
     const actorMine = this.isMySide(actor, actorId);
     const targetMine = this.isMySide(target, targetId);
-    if (actorMine === targetMine) return; // duel inside the party, or two strangers
+    if (actorMine && targetMine) {
+      // a record between two members of your side (or on yourself) is a heal, not damage: it counts as healing and nowhere else.
+      // Over-time ticks between allies are left out, as Abyss Logs does (its healing totals match this to the hit: 2772623 in 705
+      // records for the cleric of 2026-11-19, where his ticks of one skill alone were another 2.57 million)
+      if (!ev.dot) this.onHeal(actor, amount, now);
+      return;
+    }
+    if (actorMine === targetMine) return; // two strangers
     const foe = actorMine ? target : actor;
     const foeId = actorMine ? targetId : actorId;
     this.foes.add(foe);
@@ -1343,6 +1381,7 @@ export class Engine {
           isSelf: this.isSelfName(name),
           joinedMs: fight.joinedMs(t),
           lastMs: fight.leftMs(t),
+          ...(t.heal > 0 ? { heal: t.heal, healJoinedMs: fight.healJoinedMs(t), healLastMs: fight.healLeftMs(t) } : {}),
           damage: t.damage,
           hits: t.hits,
           crits: t.crits,
@@ -1429,6 +1468,9 @@ export class Engine {
         share: total > 0 ? tally.damage / total : 0,
         critRate: tally.hits > 0 ? tally.crits / tally.hits : 0,
         deaths: this.runDeaths.get(name) ?? 0,
+        // healing over his own heal window, on the same rule as his DPS
+        heal: tally.heal,
+        hps: tally.heal > 0 ? tally.heal / dpsSeconds(durationMs, fight.healJoinedMs(tally), active ? undefined : fight.healLeftMs(tally)) : 0,
       }));
     // what the party deals is what its players deal: the sum of their own DPS (not the total over the whole fight, which a late joiner dilutes)
     const partyDps = rows.reduce((sum, r) => sum + r.dps, 0);

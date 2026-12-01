@@ -113,6 +113,15 @@ export const settingsSchema = z.object({
   petsHideMaxed: z.boolean().default(true),
   /** List the pets closest to the MAX rank first (otherwise the newest first). */
   petsSortMax: z.boolean().default(true),
+  /** Healing in the DPS table (the game's heal records between you and your party): off until switched on. */
+  showHeal: z.boolean().default(false),
+  /** ... your own healing, and the healing of the other players. */
+  healSelf: z.boolean().default(true),
+  healOthers: z.boolean().default(true),
+  /** What the heal badge of a row shows: the amount healed, the heal per second, or both. */
+  healValue: z.enum(['total', 'hps', 'both']).default('total'),
+  /** Leave out token healing (below 5% of what the whole party healed, e.g. lifesteal of a damage dealer). */
+  healHideSmall: z.boolean().default(true),
   /** Look for a newer version on GitHub in the background and download it. */
   autoUpdate: z.boolean().default(true),
   /** Detailed log lines (event counts, timings) in app.log. */
@@ -181,6 +190,11 @@ export const DEFAULT_SETTINGS: Settings = {
   petsRows: 5,
   petsHideMaxed: true,
   petsSortMax: true,
+  showHeal: false,
+  healSelf: true,
+  healOthers: true,
+  healValue: 'total',
+  healHideSmall: true,
   autoUpdate: true,
   debugLog: false,
   maxPlayerRows: 10,
@@ -223,6 +237,9 @@ export interface MeterRow {
   critRate: number;
   /** Deaths of this player in the current run (dungeon). */
   deaths: number;
+  /** Healing this player did to your side in the fight, and per second over his own heal window (0 when he did not heal). */
+  heal: number;
+  hps: number;
 }
 
 /** Per-skill damage of one player in one fight (skill = base id: packet code minus its last four digits). */
@@ -244,6 +261,10 @@ export interface EncounterRow {
   joinedMs?: number;
   /** Ms after the fight started that this player last dealt damage: his DPS of a finished fight ends there (absent in older saves = the end of the fight). */
   lastMs?: number;
+  /** Healing done to the player's side (absent when none), and when, in ms after the fight started, he first and last healed. */
+  heal?: number;
+  healJoinedMs?: number;
+  healLastMs?: number;
   className: ClassName | null;
   level: number | null;
   gearScore: number | null;
@@ -289,6 +310,9 @@ export interface PlayerDetail {
   durationMs: number;
   total: number;
   dps: number;
+  /** Healing done to the player's side and per second over his own heal window (0 when he did not heal). */
+  heal: number;
+  hps: number;
   casts: number;
   hits: number;
   crit: number;

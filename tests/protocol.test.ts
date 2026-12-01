@@ -88,7 +88,15 @@ describe('decoders', () => {
     const miss = new W().hex('04 38').varint(50_001).varint(0x01).done();
     expect(decoder().decode(miss)).toBeNull();
     expect(decoder().decode(damagePayload({ target: 50_001, actor: 1001, amount: 0 }))).toBeNull();
-    expect(decoder().decode(damagePayload({ target: 1001, actor: 1001, amount: 500 }))).toBeNull();
+  });
+
+  it('decodes the records of heals the same way as damage: the sides tell them apart, not the layout', () => {
+    // Abyss Logs debug capture 2026-11-19: the cleric Orzelkas (12072) heals himself with Radiant Recovery, 2787 (Abyss Logs saved 2787)
+    const self = new W().hex('04 38 a8 5e 04 00 a8 5e 46 40 05 01 3d 02 a5 46 0b 66 01 00 00 00 ba 79 e3 15 01 00').done();
+    expect(decoder().decode(self)).toMatchObject({ t: 'damage', actor: 12_072, target: 12_072, skill: 17_121_350, amount: 2787, crit: false });
+    // the same skill on another member of the party (9020): 4639
+    const other = new W().hex('04 38 bc 46 04 00 a8 5e 46 40 05 01 3d 02 a3 46 0b 66 01 00 00 00 ba 79 9f 24 01 00').done();
+    expect(decoder().decode(other)).toMatchObject({ t: 'damage', actor: 12_072, target: 9020, amount: 4639 });
   });
 
   it('decodes a damage-over-time tick', () => {

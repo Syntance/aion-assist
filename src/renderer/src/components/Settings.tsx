@@ -17,15 +17,16 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'about', label: 'O aplikacji', icon: 'M8 2a6 6 0 1 0 0.01 0ZM8 7v4M8 5v.01' },
 ];
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 ${checked ? 'bg-accent' : 'bg-line'}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${checked ? 'bg-accent' : 'bg-line'}`}
     >
       <span
         className={`absolute top-0.5 size-4 rounded-full bg-ink transition-[left] duration-150 ${checked ? 'left-[18px] !bg-panel-head' : 'left-0.5'}`}
@@ -446,6 +447,36 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
         </Row>
         <Row title="Najbliżej MAX na górze" hint="Listy ostatnich i bliskich petów zaczynają się od tych, którym brakuje najmniej dusz do maksymalnej rangi (reszta etapu i kolejne etapy). Wyłączone: najnowsze na górze. W liście „W pobliżu” pety, których nie masz, są zawsze na samej górze. Przypięte pety zostają na górze. Wyszukiwarka i mapa mają własne sortowanie.">
           <Switch label="Najbliżej MAX na górze" checked={settings.petsSortMax} onChange={(v) => api.updateSettings({ petsSortMax: v })} />
+        </Row>
+      </Section>
+      <Section title="Leczenie w tabeli DPS">
+        <Row
+          title="Pokaż leczenie"
+          hint="Przy każdym graczu, który leczył, pojawia się zielona plakietka z leczeniem w tej walce (z rekordów leczenia z gry, między tobą a drużyną). Leczenie nie zmienia obrażeń, DPS ani udziałów. Ticki leczenia w czasie (HoT) nie są wliczane, tak samo jak w Abyss Logs."
+        >
+          <Switch label="Pokaż leczenie w tabeli DPS" checked={settings.showHeal} onChange={(v) => api.updateSettings({ showHeal: v })} />
+        </Row>
+        <Row title="Moje leczenie" hint="Plakietka przy twoim wierszu: ile wyleczyłeś (siebie i drużynę).">
+          <Switch label="Pokaż moje leczenie" checked={settings.healSelf} disabled={!settings.showHeal} onChange={(v) => api.updateSettings({ healSelf: v })} />
+        </Row>
+        <Row title="Leczenie innych graczy" hint="Plakietki przy wierszach pozostałych graczy z drużyny (np. kleryka).">
+          <Switch label="Pokaż leczenie innych graczy" checked={settings.healOthers} disabled={!settings.showHeal} onChange={(v) => api.updateSettings({ healOthers: v })} />
+        </Row>
+        <Row title="Co pokazuje plakietka" hint="Sumę wyleczonych punktów, leczenie na sekundę (liczone od pierwszego leczenia gracza, tak jak jego DPS) albo oba naraz.">
+          <select
+            className={`${control} w-36`}
+            aria-label="Co pokazuje plakietka leczenia"
+            value={settings.healValue}
+            disabled={!settings.showHeal}
+            onChange={(e) => api.updateSettings({ healValue: e.target.value === 'hps' ? 'hps' : e.target.value === 'both' ? 'both' : 'total' })}
+          >
+            <option value="total">Suma</option>
+            <option value="hps">Na sekundę</option>
+            <option value="both">Suma i na sekundę</option>
+          </select>
+        </Row>
+        <Row title="Ukryj symboliczne leczenie" hint="Pomija plakietki poniżej 5% leczenia całej drużyny, np. wysysanie życia gracza zadającego obrażenia obok kleryka.">
+          <Switch label="Ukryj symboliczne leczenie" checked={settings.healHideSmall} disabled={!settings.showHeal} onChange={(v) => api.updateSettings({ healHideSmall: v })} />
         </Row>
       </Section>
       <Section title="Liczniki">

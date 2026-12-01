@@ -7,7 +7,8 @@ import { clock, compact, grouped, percent, signed } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { Panel, ViewContext } from './Panel';
 import { Renamable } from './Renamable';
-import { GearLine, PlayerRow } from './PlayerRow';
+import { GearLine, HealChip, PlayerRow } from './PlayerRow';
+import { healBadges } from '@shared/heal';
 
 const Empty = ({ children }: { children: ReactNode }) => (
   <p className="m-0 px-3 py-3 text-[11px] text-ink-mute">{children}</p>
@@ -297,6 +298,9 @@ export function MeterPanel({
   const meterShow = snap.settings.panels.meter.pinned ? view.shown : view.visible; // same rule as the panel itself
   const top = meter.rows[0]?.damage ?? 0;
   const meterList = limitRows(meter.rows, snap.settings.maxPlayerRows);
+  // heal badges by the options (own / other players, what to show, token healing left out), computed over the whole party before the list is cut
+  const badges = healBadges(meter.rows, snap.settings);
+  const healChips = new Map(meter.rows.map((r, i) => [r.card.name, badges[i] ? <HealChip heal={badges[i]?.heal ?? 0} hps={badges[i]?.hps ?? 0} value={snap.settings.healValue} /> : undefined] as const));
   const lobbyTab = snap.settings.showLobby;
   const lobby = snap.lobby && snap.lobby.members.length > 1 ? snap.lobby : null;
   const [mode, setMode] = useState<MeterMode>('boss');
@@ -390,6 +394,7 @@ export function MeterPanel({
                   fill={top > 0 ? row.damage / top : 0}
                   onSelect={() => onDetail(row.card.name, 'live')}
                   primary={compact(row.dps)}
+                  heal={healChips.get(row.card.name)}
                   secondary={
                     <>
                       {percent(row.share)} · {compact(row.damage)}

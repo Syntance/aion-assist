@@ -72,6 +72,13 @@ export function DetailWindow({ name, source, onClose }: Props) {
             <span className="num text-[22px] font-bold leading-none">{compact(detail.total)}</span>
             <span className="text-[11px] text-ink-mute">obrażeń</span>
             <span className="num text-[16px] font-bold text-accent">{compact(detail.dps)}/s</span>
+            {detail.heal > 0 && (
+              <span className="num flex items-baseline gap-1.5" title="Leczenie drużyny i siebie w tej walce, i na sekundę od pierwszego leczenia gracza">
+                <span className="text-[16px] font-bold text-good">+{compact(detail.heal)}</span>
+                <span className="text-[11px] text-ink-mute">leczenia</span>
+                <span className="text-[12px] font-semibold text-good">{compact(detail.hps)}/s</span>
+              </span>
+            )}
             <span className="num text-[11px] text-ink-dim">
               {detail.gearScore !== null && <>GS {detail.gearScore} · </>}
               {detail.combatPower !== null && <>CP {grouped(detail.combatPower)}</>}

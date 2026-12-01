@@ -19,6 +19,24 @@ interface Props {
   onSelect?: () => void;
   /** Rendered inside the row but may draw outside the panel (e.g. death markers). */
   aside?: ReactNode;
+  /** A heal badge, beside the GS / CP line. */
+  heal?: ReactNode;
+}
+
+/** The heal badge of a row: a small cross and the amount healed and / or the heal per second. */
+export function HealChip({ heal, hps, value }: { heal: number; hps: number; value: 'total' | 'hps' | 'both' }) {
+  const text = value === 'total' ? compact(heal) : value === 'hps' ? `${compact(hps)}/s` : `${compact(heal)} · ${compact(hps)}/s`;
+  return (
+    <span
+      className="num flex shrink-0 items-center gap-[3px] whitespace-nowrap rounded-[3px] bg-[oklch(0.22_0.05_150/0.78)] px-1 text-[10px] font-bold leading-[14px] text-good [text-shadow:0_1px_2px_oklch(0.08_0.02_255/0.9)]"
+      title={`Leczenie w tej walce: ${heal.toLocaleString('pl-PL')} (${Math.round(hps).toLocaleString('pl-PL')} na sekundę)`}
+    >
+      <svg viewBox="0 0 10 10" width="8" height="8" fill="currentColor" aria-hidden="true">
+        <path d="M4 0.500h2v3.500h3.500v2H6v3.500H4V6H0.500V4H4Z" />
+      </svg>
+      {text}
+    </span>
+  );
 }
 
 /** GS when the game sent it (party roster); otherwise item level from the character page. */
@@ -47,7 +65,7 @@ export function GearLine({ card }: { card: PlayerCard }) {
 
 const TONE = { leader: 'text-warm', ready: 'text-good', waiting: 'text-ink-dim' } as const;
 
-export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, actions, tone, onSelect, aside }: Props) {
+export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, actions, tone, onSelect, aside, heal }: Props) {
   const cls = card.className ?? 'unknown';
   return (
     <li
@@ -93,7 +111,14 @@ export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, actio
             )}
             {badge}
           </span>
-          <GearLine card={card} />
+          {heal ? (
+            <span className="flex items-center gap-1.5">
+              <GearLine card={card} />
+              {heal}
+            </span>
+          ) : (
+            <GearLine card={card} />
+          )}
         </span>
       </span>
       {actions}

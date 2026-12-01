@@ -56,7 +56,9 @@ function decodeDamage(p: Uint8Array): GameEvent | null {
     kind === 6 && damageType === 3 && first >= 1000 && first <= 5_000_000 && second <= 25;
   const amount = firstIsDamage ? first : second;
 
-  if (actor < MIN_ENTITY_ID || target < MIN_ENTITY_ID || actor === target) return null;
+  // actor === target is a heal on yourself (seen live 2026-11-19: Radiant Recovery 2787 on the cleric himself, as Abyss Logs saved it);
+  // the engine tells heals from damage by the sides, so this record is passed on and never counted as damage
+  if (actor < MIN_ENTITY_ID || target < MIN_ENTITY_ID) return null;
   if (amount < 1 || amount > MAX_DAMAGE) return null;
   return {
     t: 'damage',
