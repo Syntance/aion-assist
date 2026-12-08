@@ -4,7 +4,9 @@ import { dpsSeconds } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
 import {
   classFromCode,
+  classFromSkill,
   factionFromServer,
+  type ClassName,
   type DailySnapshot,
   type EncounterRecord,
   type EncounterRow,
@@ -126,7 +128,13 @@ interface Profile {
   abyssRank: number | null;
   abyssPoints: number | null;
   lookup: LookupState;
+  /** Class skills seen from this player, and the class they point to (it wins over what the records say). */
+  skillsSeen?: Set<number>;
+  skillClass?: PlayerCard['className'];
 }
+
+/** How many different skills of one class it takes to trust them (a single borrowed or triggered effect is not enough). */
+const SKILLS_FOR_CLASS = 3;
 
 interface SkillTally {
   damage: number;
@@ -961,6 +969,7 @@ export class Engine {
       return;
     }
     const target = this.playerName(targetId);
+    if (actorId !== this.selfId) this.noteSkill(actor, ev.skill); // your own class comes from the game itself
 
     // a boss fight ends with the killing blow: hits that land after the boss's HP already read 0 (projectiles in flight,
     // summons, damage over time) are not counted, as in Abyss Logs. Ordinary monsters keep them (Abyss counts those too).
@@ -1115,6 +1124,22 @@ export class Engine {
     return profile;
   }
 
+  /** The class of another player from the skills he uses: the records have named a Sorcerer a Spirit Master (seen 2026-12-08). */
+  private noteSkill(name: string, skill: number): void {
+    if (classFromSkill(skill) === null) return;
+    const profile = this.profile(name);
+    const seen = (profile.skillsSeen ??= new Set());
+    if (seen.has(skill)) return;
+    seen.add(skill);
+    const counts = new Map<ClassName, number>();
+    for (const id of seen) {
+      const cls = classFromSkill(id) as ClassName;
+      counts.set(cls, (counts.get(cls) ?? 0) + 1);
+    }
+    const [first, second] = [...counts].sort((a, b) => b[1] - a[1]);
+    if (first[1] >= SKILLS_FOR_CLASS && first[1] > (second?.[1] ?? 0)) profile.skillClass = first[0];
+  }
+
   private lookup(profile: Profile): void {
     if (!this.opts.requestLookup || profile.lookup !== 'idle') return;
     // set first: the host may answer synchronously from its cache
@@ -1171,7 +1196,7 @@ export class Engine {
       name: p.name,
       server: p.server,
       faction: factionFromServer(p.server) ?? p.faction,
-      className: p.className,
+      className: p.skillClass ?? p.className,
       level: p.level,
       legion: p.legion,
       gearScore: p.gearScore,

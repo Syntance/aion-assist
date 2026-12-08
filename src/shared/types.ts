@@ -24,6 +24,21 @@ export function classFromCode(code: number | null | undefined): ClassName | null
   return CLASS_NAMES[Math.floor((code - 5) / 4)] ?? null;
 }
 
+/** The class that owns a skill id (8 digits, the first two name the class: 15xxxxxx = Sorcerer, 16xxxxxx = Spirit Master). */
+const SKILL_CLASSES: Partial<Record<number, ClassName>> = {
+  11: 'gladiator',
+  12: 'templar',
+  13: 'assassin',
+  14: 'ranger',
+  15: 'sorcerer',
+  16: 'spiritmaster',
+  17: 'cleric',
+  18: 'chanter',
+};
+export function classFromSkill(skill: number): ClassName | null {
+  return SKILL_CLASSES[Math.floor(skill / 1_000_000)] ?? null;
+}
+
 /** Server ids are <faction><region><slot>: 1xxx Elyos, 2xxx Asmodian. */
 export function factionFromServer(server: number | null | undefined): Faction | null {
   if (server == null) return null;
