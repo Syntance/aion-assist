@@ -642,6 +642,7 @@ const CLASS_LABEL: Record<string, string> = {
   sorcerer: 'Sorcerer',
   cleric: 'Cleric',
   chanter: 'Chanter',
+  brawler: 'Brawler',
 };
 
 /** Abyss ranking of a player, from the official character page: place and ranking points, or why there is none. */

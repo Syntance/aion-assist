@@ -1,19 +1,28 @@
-"""Cuts the second set of class emblems (coloured crests) out of two screenshots of a class list.
+"""Cuts the second set of class emblems (coloured line icons) out of a screenshot of the class filter of the official site.
 
-Usage: python tools/gen-class-icons-alt.py <list-1.png> <list-2.png>
-  list-1: Assassin, Elementalist (Spirit Master), Templar, Gladiator
-  list-2: Chanter, Sorcerer, Ranger, Cleric
+Usage: python tools/gen-class-icons-alt.py <class-filter.png>
+  The screenshot (859 x 87): the first row holds Gladiator, Templar, Assassin, Ranger, Sorcerer, Spiritmaster, Cleric and
+  Chanter, the second row the selected Brawler (on an orange pill, so its box stays inside the pill's edge).
 
 The emblems are the game's artwork (NCSOFT); the images are not stored in this repository. Without them the overlay
-offers only the first set. Boxes are (left, top, right, bottom) in the two screenshots.
+offers only the first set. Boxes are (left, top, right, bottom) in the screenshot.
 """
 import sys
 from pathlib import Path
 
 from PIL import Image
 
-LIST1 = {'assassin': (5, 18, 38, 46), 'spiritmaster': (5, 53, 38, 79), 'templar': (5, 86, 38, 113), 'gladiator': (5, 119, 38, 147)}
-LIST2 = {'chanter': (14, 4, 41, 30), 'sorcerer': (14, 37, 41, 64), 'ranger': (14, 71, 41, 97), 'cleric': (14, 105, 41, 132)}
+BOXES = {
+    'gladiator': (19, 8, 45, 36),
+    'templar': (129, 8, 154, 35),
+    'assassin': (230, 9, 256, 35),
+    'ranger': (335, 9, 362, 35),
+    'sorcerer': (432, 8, 460, 35),
+    'spiritmaster': (537, 8, 564, 35),
+    'cleric': (665, 8, 692, 35),
+    'chanter': (753, 9, 779, 35),
+    'brawler': (20, 50, 46, 75),
+}
 OUT = Path('src/renderer/src/assets/classes-alt')
 OUT.mkdir(parents=True, exist_ok=True)
 SIZE = 96
@@ -31,7 +40,7 @@ def cut(src: Image.Image, name: str, box: tuple[int, int, int, int]) -> None:
         for x in range(w):
             r, g, b = px[x, y]
             dist = max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2]))
-            a = max(0.0, min(1.0, (dist - 16) / 50))
+            a = max(0.0, min(1.0, (dist - 14) / 46))
             if a <= 0:
                 op[x, y] = (0, 0, 0, 0)
                 continue
@@ -48,9 +57,6 @@ def cut(src: Image.Image, name: str, box: tuple[int, int, int, int]) -> None:
     print(name, box, 'bg', bg)
 
 
-first = Image.open(sys.argv[1]).convert('RGB')
-second = Image.open(sys.argv[2]).convert('RGB')
-for name, box in LIST1.items():
-    cut(first, name, box)
-for name, box in LIST2.items():
-    cut(second, name, box)
+source = Image.open(sys.argv[1]).convert('RGB')
+for name, box in BOXES.items():
+    cut(source, name, box)

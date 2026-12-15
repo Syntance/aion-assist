@@ -29,6 +29,7 @@ const TONE: Record<ClassName | 'unknown', string> = {
   sorcerer: SILVER,
   templar: VIOLET,
   spiritmaster: VIOLET,
+  brawler: GOLD,
   unknown: 'oklch(0.6 0.03 255)',
 };
 
@@ -41,6 +42,7 @@ const LABEL: Record<ClassName | 'unknown', string> = {
   sorcerer: 'Sorcerer',
   templar: 'Templar',
   spiritmaster: 'Spirit Master',
+  brawler: 'Brawler',
   unknown: 'Klasa nieznana',
 };
 
@@ -57,6 +59,7 @@ export const CLASS_LEGEND: { id: ClassName; label: string }[] = [
   { id: 'sorcerer', label: LABEL.sorcerer },
   { id: 'templar', label: LABEL.templar },
   { id: 'spiritmaster', label: LABEL.spiritmaster },
+  { id: 'brawler', label: LABEL.brawler },
 ];
 
 const GLYPHS: Record<ClassName | 'unknown', ReactNode> = {
@@ -120,6 +123,13 @@ const GLYPHS: Record<ClassName | 'unknown', ReactNode> = {
       <ellipse cx="13" cy="9.500" rx="2.800" ry="3.300" fill="currentColor" fillOpacity="0.3" />
       <ellipse cx="19" cy="9.500" rx="2.800" ry="3.300" fill="currentColor" fillOpacity="0.3" />
       <ellipse cx="24" cy="14" rx="2.600" ry="3" fill="currentColor" fillOpacity="0.3" />
+    </>
+  ),
+  // clenched fist in a gauntlet, knuckles forward (until the game's own emblem is cut in)
+  brawler: (
+    <>
+      <path d="M8 12c0-2 1.500-3 3-3h11c2 0 3.500 1.500 3.500 3.500V19c0 4-3 7-7 7h-4c-3.500 0-6.500-3-6.500-6.500Z" fill="currentColor" fillOpacity="0.25" />
+      <path d="M12 9v5M16 9v5M20 9v5M8 14h17.500M11 18c1.500 1 3.500 1 5 0M11 26v3h9v-3" />
     </>
   ),
   unknown: <circle cx="16" cy="16" r="9" />,

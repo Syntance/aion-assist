@@ -11,6 +11,7 @@ export const CLASS_NAMES = [
   'sorcerer',
   'cleric',
   'chanter',
+  'brawler',
 ] as const;
 export type ClassName = (typeof CLASS_NAMES)[number];
 export type Faction = 'elyos' | 'asmodian';
@@ -18,9 +19,10 @@ export type Faction = 'elyos' | 'asmodian';
 /**
  * Class code as sent in identity / roster packets. Assumed to share the official
  * site's `pcId` numbering (5-8 Gladiator ... 33-36 Chanter); unknown codes yield null.
+ * Brawler (season 2, 2026-12-16) is assumed to come next, 37-40: check a Brawler's pcId on the official site once it is out.
  */
 export function classFromCode(code: number | null | undefined): ClassName | null {
-  if (code == null || code < 5 || code > 36) return null;
+  if (code == null || code < 5 || code > 40) return null;
   return CLASS_NAMES[Math.floor((code - 5) / 4)] ?? null;
 }
 
@@ -34,6 +36,7 @@ const SKILL_CLASSES: Partial<Record<number, ClassName>> = {
   16: 'spiritmaster',
   17: 'cleric',
   18: 'chanter',
+  19: 'brawler', // assumed: the next free prefix (season 2)
 };
 export function classFromSkill(skill: number): ClassName | null {
   return SKILL_CLASSES[Math.floor(skill / 1_000_000)] ?? null;
@@ -57,6 +60,7 @@ export const DEFAULT_CLASS_COLORS: Record<ClassName, string> = {
   sorcerer: '#367ad1',
   cleric: '#c0a241',
   chanter: '#db7d24',
+  brawler: '#89ae37',
 };
 export const DEFAULT_TAG_BG = '#f269cb';
 export const DEFAULT_TAG_TEXT = '#2a0a1d';

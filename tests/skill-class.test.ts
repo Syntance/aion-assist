@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, type EngineStore } from '@core/engine/engine';
 import type { GameEvent } from '@core/protocol/events';
-import { classFromSkill } from '@shared/types';
+import { classFromCode, classFromSkill } from '@shared/types';
 
 const SELF = 1001;
 const ALLY = 1002;
@@ -30,6 +30,13 @@ describe('class from the skills a player uses', () => {
     expect(classFromSkill(15_210_340)).toBe('sorcerer');
     expect(classFromSkill(16_140_340)).toBe('spiritmaster');
     expect(classFromSkill(100_123)).toBeNull();
+    expect(classFromSkill(19_010_000)).toBe('brawler'); // season 2, assumed prefix
+  });
+
+  it('knows the Brawler of season 2 (codes 37-40, assumed to follow the Chanter)', () => {
+    expect(classFromCode(37)).toBe('brawler');
+    expect(classFromCode(40)).toBe('brawler');
+    expect(classFromCode(41)).toBeNull();
   });
 
   it('corrects a wrong record after three different skills of one class', () => {
