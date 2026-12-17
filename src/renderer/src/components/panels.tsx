@@ -590,8 +590,9 @@ function PvpBody({ snap, onDetail }: { snap: OverlaySnapshot; onDetail: (name: s
   const { pvp } = snap;
   const view = useContext(ViewContext);
   const panelOn = snap.settings.panels.meter.pinned ? view.shown : view.visible; // same rule as the panel itself
-  const mineList = limitRows(pvp.mine, snap.settings.maxPlayerRows);
-  const theirsList = limitRows(pvp.theirs, snap.settings.maxPlayerRows);
+  const pvpLimit = snap.settings.maxPlayerRowsPvp ?? snap.settings.maxPlayerRows;
+  const mineList = limitRows(pvp.mine, pvpLimit);
+  const theirsList = limitRows(pvp.theirs, pvpLimit);
   const sideHead = 'px-2.5 pb-0.5 pt-1.5 text-[10px] font-bold uppercase tracking-[0.08em]';
   return (
     <>

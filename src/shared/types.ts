@@ -148,6 +148,8 @@ export const settingsSchema = z.object({
   /** The "you died" pop-up (who killed you, K/D buttons) and when it closes: after a respawn, or only by hand. */
   /** Most players listed per side in the DPS / PvP window (0 = no limit): in mass PvP only the top ones show. */
   maxPlayerRows: z.number().int().min(0).max(100).default(10),
+  /** The same for the PvP window; unset = as in the boss window (the one shared limit of older versions). */
+  maxPlayerRowsPvp: z.number().int().min(0).max(100).optional(),
   /** Custom colours of the class bars, your row and the "JA" tag. */
   colors: colorsSchema.default(DEFAULT_COLORS),
   /** Which set of class emblems to show: the first (from the class list) or the second (coloured crests). */

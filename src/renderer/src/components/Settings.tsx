@@ -480,8 +480,23 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
         </Row>
       </Section>
       <Section title="Liczniki">
-        <Row title="Maks. graczy na liście" hint="Ile graczy pokazuje okno DPS/PvP naraz na każdej liście (po stronie twojej i przeciwników). Przy masowym PvP zostają ci z największymi obrażeniami, a ty zawsze jesteś na liście. Sumy i paski liczą wszystkich graczy.">
-          <select className={`${control} w-24`} aria-label="Maksymalna liczba graczy na liście" value={settings.maxPlayerRows} onChange={(e) => api.updateSettings({ maxPlayerRows: Number(e.target.value) })}>
+        <Row title="Maks. graczy na liście (Bossy)" hint="Ile graczy pokazuje okno DPS przy bossach i mobach. Zostają ci z największymi obrażeniami, a ty zawsze jesteś na liście. Sumy i paski liczą wszystkich graczy.">
+          <select className={`${control} w-24`} aria-label="Maksymalna liczba graczy na liście, bossy" value={settings.maxPlayerRows} onChange={(e) => api.updateSettings({ maxPlayerRows: Number(e.target.value) })}>
+            {[3, 5, 8, 10, 15, 20, 30, 50].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+            <option value={0}>Bez limitu</option>
+          </select>
+        </Row>
+        <Row title="Maks. graczy na liście (PvP)" hint="Ile graczy pokazuje okno PvP na każdej liście (po stronie twojej i przeciwników). Przy masowym PvP zostają ci z największymi obrażeniami, a ty zawsze jesteś na liście. Sumy i paski liczą wszystkich graczy.">
+          <select
+            className={`${control} w-24`}
+            aria-label="Maksymalna liczba graczy na liście, PvP"
+            value={settings.maxPlayerRowsPvp ?? settings.maxPlayerRows}
+            onChange={(e) => api.updateSettings({ maxPlayerRowsPvp: Number(e.target.value) })}
+          >
             {[3, 5, 8, 10, 15, 20, 30, 50].map((n) => (
               <option key={n} value={n}>
                 {n}
