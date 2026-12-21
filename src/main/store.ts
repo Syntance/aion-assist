@@ -73,6 +73,7 @@ const fileSchema = z.object({
   killLog: z.array(killSchema).catch([]),
   odyle: z.record(z.string(), z.object({ basic: z.number(), charged: z.number(), at: z.number() })).catch({}),
   maxHp: z.record(z.string(), z.number()).catch({}),
+  cooldowns: z.record(z.string(), z.number()).catch({}),
   lastSelf: z.string().optional().catch(undefined),
 });
 
@@ -94,7 +95,7 @@ export class Store {
   }
 
   private read(): AppData {
-    const fresh = (): AppData => ({ settings: structuredClone(DEFAULT_SETTINGS), rivals: {}, daily: {}, killLog: [], odyle: {}, maxHp: {} });
+    const fresh = (): AppData => ({ settings: structuredClone(DEFAULT_SETTINGS), rivals: {}, daily: {}, killLog: [], odyle: {}, maxHp: {}, cooldowns: {} });
     if (!this.persist || !existsSync(this.file)) return fresh();
     try {
       const data = fileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));

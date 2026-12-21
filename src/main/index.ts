@@ -18,6 +18,8 @@ import {
   type NamesData,
   type OverlayMode,
   type OverlaySnapshot,
+  type BuffView,
+  type EffectsSnapshot,
   type PanelId,
   type PlayerDetail,
 } from '@shared/types';
@@ -148,6 +150,18 @@ function main(): void {
   /** A name you typed wins over the catalog's. */
   const npcName = (code: number): string | null => names.get().npcs[String(code)] ?? catalog.npc(code)?.name ?? null;
 
+  /** Buff and cooldown names: one you gave the effect id, else the skill it comes from. */
+  const withEffectNames = (e: EffectsSnapshot): EffectsSnapshot => {
+    const skills = names.get().skills;
+    const buff = (b: BuffView): BuffView => ({ ...b, name: skills[String(b.id)] ?? (b.skill !== null ? (skills[String(b.skill)] ?? null) : null) });
+    return {
+      self: e.self.map(buff),
+      party: e.party.map((p) => ({ ...p, buffs: p.buffs.map(buff) })),
+      target: e.target.map(buff),
+      cooldowns: e.cooldowns.map((c) => ({ ...c, name: skills[String(c.skill)] ?? null })),
+      known: e.known.map((k) => ({ ...k, name: skills[String(k.skill)] ?? null })),
+    };
+  };
   const knownDungeon = (mapId: number): boolean | null => (catalog.size === 0 ? null : catalog.dungeon(mapId) !== null);
   const fixHistory = (): void => {
     if (catalog.size > 0) history.normalize(isWorldNpc, knownDungeon);
@@ -279,6 +293,7 @@ function main(): void {
       pvp: engine.pvpSnapshot(now),
       target: engine.targetSnapshot(),
       lobby: engine.lobbySnapshot(),
+      effects: withEffectNames(engine.effectsSnapshot(now)),
       daily: engine.dailySnapshot(now),
       settings: settings(),
     };

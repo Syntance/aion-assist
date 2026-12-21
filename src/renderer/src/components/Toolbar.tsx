@@ -13,6 +13,13 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   target: { label: 'Cel', icon: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 4.5a3.5 3.5 0 1 0 0.01 0Z' },
   daily: { label: 'Dzisiaj', icon: 'M2.5 4h11v9.5h-11ZM2.5 7h11M5.5 2.5v3M10.5 2.5v3' },
   pets: { label: 'Zwierzaki', icon: 'M2.500 4.500L4.500 7H9.500L10.800 4.200 13 3.500l1 1.800-.7 1H12L11.200 8.200V13.500H9.800V10H6.200V13.500H4.800V8.500L4.500 7M12 4.800h.01' },
+  boss: { label: 'HP bossa', icon: 'M2 6.500h12v3H2ZM8 2.500v2M5 3.500l1 1.500M11 3.500l-1 1.500M3 12.500h10' },
+  alerts: { label: 'Alerty', icon: 'M4 11V7a4 4 0 0 1 8 0v4l1.500 1.500h-11ZM6.800 14h2.400' },
+  buffs: { label: 'Bufy', icon: 'M8 2l1.800 3.700 4 .600-2.900 2.800.700 4L8 11.200 4.400 13.100l.7-4L2.200 6.300l4-.6Z' },
+  partyBuffs: { label: 'Bufy drużyny', icon: 'M5.500 6a2 2 0 1 0 .01 0M10.500 6a2 2 0 1 0 .01 0M2 13c.5-2.200 2-3.300 3.500-3.300S8.500 10.800 9 13M7 13c.5-2.200 2-3.300 3.500-3.300S13.500 10.800 14 13' },
+  debuffs: { label: 'Debuffy', icon: 'M8 2v7M8 12v.01M3 14h10L8 2Z' },
+  cooldowns: { label: 'Cooldowny', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M8 5v3.200l2.200 1.300' },
+  summary: { label: 'Podsumowanie', icon: 'M3 2.500h10v11H3ZM5.500 5.500h5M5.500 8h5M5.500 10.500h3' },
 };
 
 const ICON_MOVE = 'M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2';

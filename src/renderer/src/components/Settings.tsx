@@ -1,17 +1,23 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
-import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
+import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
-type TabId = 'look' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
+type TabId = 'look' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'look', label: 'Wygląd', icon: 'M2 4h12v8H2ZM2 7h12M5 4v8' },
-  { id: 'behavior', label: 'Zachowanie', icon: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10 6.5v3M5 10v3' },
+  { id: 'look', label: 'Okna i wygląd', icon: 'M2 4h12v8H2ZM2 7h12M5 4v8' },
+  { id: 'meter', label: 'Licznik DPS i PvP', icon: 'M3 13V8M8 13V3M13 13V6' },
+  { id: 'boss', label: 'Boss i podsumowanie', icon: 'M2 6.5h12v3H2ZM3 12.5h10' },
+  { id: 'buffs', label: 'Bufy i cooldowny', icon: 'M8 2.5a5.5 5.5 0 1 0 .01 0M8 5v3.2l2.2 1.3' },
+  { id: 'alerts', label: 'Alerty i głos', icon: 'M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11ZM6.8 14h2.4' },
+  { id: 'pets', label: 'Zwierzaki', icon: 'M5 6a1.5 1.5 0 1 0 .01 0M11 6a1.5 1.5 0 1 0 .01 0M4 12c1-2.5 7-2.5 8 0' },
+  { id: 'behavior', label: 'Widoczność', icon: 'M3 4.5h10M3 8h10M3 11.5h10M6 3v3M10 6.5v3M5 10v3' },
   { id: 'hotkeys', label: 'Skróty klawiszowe', icon: 'M2 5h12v7H2ZM4.5 7.5h1M7.5 7.5h1M10.5 7.5h1M5 10h6' },
   { id: 'privacy', label: 'Dane i prywatność', icon: 'M8 1.5l5 2v4c0 3-2 5.2-5 7-3-1.8-5-4-5-7v-4Z' },
   { id: 'about', label: 'O aplikacji', icon: 'M8 2a6 6 0 1 0 0.01 0ZM8 7v4M8 5v.01' },
@@ -156,13 +162,357 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
+const FLOATER_IDS = ['boss', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const satisfies readonly PanelId[];
+
+/** Windows voices the speech engine knows (the list fills in a moment after start). */
+function useVoices(): SpeechSynthesisVoice[] {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => window.speechSynthesis?.getVoices() ?? []);
+  useEffect(() => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const load = (): void => setVoices(synth.getVoices());
+    synth.addEventListener('voiceschanged', load);
+    load();
+    return () => synth.removeEventListener('voiceschanged', load);
+  }, []);
+  return voices;
+}
+
+function Floaters({ snap, part }: { snap: OverlaySnapshot; part: 'boss' | 'alerts' }) {
+  const api = window.overlay;
+  const { settings } = snap;
+  const boss = settings.bossFloater;
+  const alerts = settings.alerts;
+  const summary = settings.summary;
+  const voices = useVoices();
+  const setBoss = (patch: Partial<typeof boss>): void => api.updateSettings({ bossFloater: { ...boss, ...patch } });
+  const setAlerts = (patch: Partial<typeof alerts>): void => api.updateSettings({ alerts: { ...alerts, ...patch } });
+  const setSummary = (patch: Partial<typeof summary>): void => api.updateSettings({ summary: { ...summary, ...patch } });
+  const [stepsText, setStepsText] = useState(alerts.bossHpSteps.join(', '));
+  const saveSteps = (): void => {
+    const steps = [...new Set(stepsText.split(/[,; ]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 99))].slice(0, 10);
+    setStepsText(steps.join(', '));
+    setAlerts({ bossHpSteps: steps });
+  };
+
+  return (
+    <>
+      {part === 'boss' && (
+      <>
+      <Section title="HP bossa">
+        <Row title="Tylko w trakcie walki" hint="Bez tej opcji pasek ostatniego bossa zostaje na ekranie do następnej walki.">
+          <Switch label="HP bossa tylko w walce" checked={boss.onlyInCombat} onChange={(v) => setBoss({ onlyInCombat: v })} />
+        </Row>
+        <Row title="HP liczbowo">
+          <Switch label="HP liczbowo" checked={boss.showValue} onChange={(v) => setBoss({ showValue: v })} />
+        </Row>
+        <Row title="HP w procentach">
+          <Switch label="HP w procentach" checked={boss.showPct} onChange={(v) => setBoss({ showPct: v })} />
+        </Row>
+        <Row title="Czas do zabicia" hint="Szacunek przy obecnym DPS drużyny.">
+          <Switch label="Czas do zabicia" checked={boss.showTtk} onChange={(v) => setBoss({ showTtk: v })} />
+        </Row>
+        <Row title="Party DPS">
+          <Switch label="Party DPS" checked={boss.showPartyDps} onChange={(v) => setBoss({ showPartyDps: v })} />
+        </Row>
+        <Row title="Pasek staggera">
+          <Switch label="Pasek staggera" checked={boss.showStagger} onChange={(v) => setBoss({ showStagger: v })} />
+        </Row>
+        <Row title="Wysokość paska">
+          <span className="flex items-center gap-2.5">
+            <input type="range" min={6} max={48} step={1} value={boss.barHeight} aria-label="Wysokość paska HP bossa" onChange={(e) => setBoss({ barHeight: Number(e.target.value) })} />
+            <span className="num w-10 text-right text-[12px] text-ink-dim">{boss.barHeight} px</span>
+          </span>
+        </Row>
+        <Row title="Kolor paska">
+          <span className="flex items-center gap-2">
+            <ColorInput value={boss.barColor} label="Kolor paska HP bossa" onChange={(hex) => setBoss({ barColor: hex })} />
+            <button type="button" className={button} onClick={() => setBoss({ barColor: DEFAULT_BOSS_FLOATER.barColor })}>
+              Domyślny
+            </button>
+          </span>
+        </Row>
+      </Section>
+
+      </>
+      )}
+      {part === 'alerts' && (
+      <>
+      <Section title="Alerty">
+        <Row title="Śmierć w drużynie" hint="Gdy ktoś z drużyny zginie w walce z bossem.">
+          <Switch label="Alert: śmierć w drużynie" checked={alerts.partyDeath} onChange={(v) => setAlerts({ partyDeath: v })} />
+        </Row>
+        <Row title="Twoja śmierć" hint="Razem z tym, kto cię zabił, gdy wiadomo.">
+          <Switch label="Alert: twoja śmierć" checked={alerts.selfDeath} onChange={(v) => setAlerts({ selfDeath: v })} />
+        </Row>
+        <Row title="Progi HP bossa" hint="Alert raz na bossa, gdy jego HP spadnie poniżej każdego progu. Wpisz procenty po przecinku, np. 50, 30, 10.">
+          <span className="flex items-center gap-2">
+            <input
+              className={`${control} w-28`}
+              aria-label="Progi HP bossa w procentach"
+              value={stepsText}
+              onChange={(e) => setStepsText(e.target.value)}
+              onBlur={saveSteps}
+              onKeyDown={(e) => e.key === 'Enter' && saveSteps()}
+            />
+            <Switch label="Alert: progi HP bossa" checked={alerts.bossHp} onChange={(v) => setAlerts({ bossHp: v })} />
+          </span>
+        </Row>
+        <Row title="Złamany stagger">
+          <Switch label="Alert: złamany stagger" checked={alerts.staggerBreak} onChange={(v) => setAlerts({ staggerBreak: v })} />
+        </Row>
+        <Row title="Skok pingu" hint="Gdy realne opóźnienie przekroczy próg (najwyżej raz na minutę).">
+          <span className="flex items-center gap-2">
+            <select className={`${control} w-24`} aria-label="Próg pingu" value={alerts.pingMs} onChange={(e) => setAlerts({ pingMs: Number(e.target.value) })}>
+              {[100, 150, 200, 250, 300, 400, 500, 750, 1000].map((n) => (
+                <option key={n} value={n}>
+                  {n} ms
+                </option>
+              ))}
+            </select>
+            <Switch label="Alert: skok pingu" checked={alerts.pingSpike} onChange={(v) => setAlerts({ pingSpike: v })} />
+          </span>
+        </Row>
+        <Row title="Nowa osoba w drużynie" hint="Gdy ktoś dołączy do lobby twojej drużyny.">
+          <Switch label="Alert: nowa osoba w drużynie" checked={alerts.lobbyJoin} onChange={(v) => setAlerts({ lobbyJoin: v })} />
+        </Row>
+        <Row title="Czas wyświetlania" hint="Jak długo napis zostaje w oknie Alerty.">
+          <select className={`${control} w-24`} aria-label="Czas wyświetlania alertu" value={alerts.bannerSec} onChange={(e) => setAlerts({ bannerSec: Number(e.target.value) })}>
+            {[3, 4, 6, 8, 10, 15, 20, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+          </select>
+        </Row>
+      </Section>
+
+      <Section title="Głos alertów">
+        <Row title="Czytaj alerty na głos" hint="Głosy Windows (działa bez internetu, nic nie jest wysyłane). Polski głos instaluje się w Ustawieniach Windows → Czas i język → Mowa.">
+          <Switch label="Czytaj alerty na głos" checked={alerts.voice} onChange={(v) => setAlerts({ voice: v })} />
+        </Row>
+        <Row title="Głos">
+          <select className={`${control} w-56`} aria-label="Głos alertów" value={alerts.voiceName} onChange={(e) => setAlerts({ voiceName: e.target.value })}>
+            <option value="">Domyślny (polski, jeśli jest)</option>
+            {voices.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row title="Głośność">
+          <span className="flex items-center gap-2.5">
+            <input type="range" min={0} max={1} step={0.05} value={alerts.volume} aria-label="Głośność alertów" onChange={(e) => setAlerts({ volume: Number(e.target.value) })} />
+            <span className="num w-10 text-right text-[12px] text-ink-dim">{Math.round(alerts.volume * 100)}%</span>
+          </span>
+        </Row>
+        <Row title="Tempo mowy">
+          <span className="flex items-center gap-2.5">
+            <input type="range" min={0.5} max={2} step={0.05} value={alerts.rate} aria-label="Tempo mowy alertów" onChange={(e) => setAlerts({ rate: Number(e.target.value) })} />
+            <span className="num w-10 text-right text-[12px] text-ink-dim">{alerts.rate.toFixed(2)}×</span>
+          </span>
+        </Row>
+        <Row title="Sprawdź">
+          <button type="button" className={button} onClick={() => speak('Boss: 30% HP', alerts)}>
+            Odtwórz próbkę
+          </button>
+        </Row>
+      </Section>
+
+      </>
+      )}
+      {part === 'boss' && (
+      <Section title="Podsumowanie walki">
+        <Row title="Jak długo widać" hint="Po tylu sekundach podsumowanie znika; zawsze znika też, gdy zaczyna się nowa walka.">
+          <select className={`${control} w-32`} aria-label="Czas widoczności podsumowania" value={summary.autoHideSec} onChange={(e) => setSummary({ autoHideSec: Number(e.target.value) })}>
+            {[10, 20, 30, 60, 120, 300].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+            <option value={0}>Do następnej walki</option>
+          </select>
+        </Row>
+        <Row title="Najkrótsza walka" hint="Krótsze walki (pojedyncze moby) nie pokazują podsumowania.">
+          <select className={`${control} w-24`} aria-label="Najkrótsza walka z podsumowaniem" value={summary.minFightSec} onChange={(e) => setSummary({ minFightSec: Number(e.target.value) })}>
+            {[0, 5, 15, 30, 60, 120].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row title="Miejsce w drużynie">
+          <Switch label="Miejsce w drużynie" checked={summary.showRank} onChange={(v) => setSummary({ showRank: v })} />
+        </Row>
+        <Row title="Trafienia" hint="Procent krytyków, ciosów z tyłu i z przodu, parowanych, perfect i podwójnych wśród twoich trafień.">
+          <Switch label="Trafienia" checked={summary.showHitRates} onChange={(v) => setSummary({ showHitRates: v })} />
+        </Row>
+        <Row title="Leczenie">
+          <Switch label="Leczenie w podsumowaniu" checked={summary.showHeal} onChange={(v) => setSummary({ showHeal: v })} />
+        </Row>
+      </Section>
+      )}
+    </>
+  );
+}
+
+const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
+  buffs: 'Efekty na twojej postaci z odliczaniem czasu.',
+  partyBuffs: 'Efekty na członkach drużyny (domyślnie tylko te, które rzuciłeś).',
+  debuffs: 'Efekty na bossie, którego bijesz (domyślnie tylko twoje).',
+  cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
+  boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
+  alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
+};
+
+function IdListRow({ title, hint, ids, onChange, label }: { title: string; hint: string; ids: number[]; onChange: (ids: number[]) => void; label: string }) {
+  const [text, setText] = useState(ids.join(', '));
+  const save = (): void => {
+    const next = [...new Set(text.split(/[,; ]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
+    setText(next.join(', '));
+    onChange(next);
+  };
+  return (
+    <Row title={title} hint={hint}>
+      <input className={`${control} w-56`} aria-label={label} value={text} placeholder="np. 13130000, 51201" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+    </Row>
+  );
+}
+
+function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
+  const api = window.overlay;
+  const cfg = snap.settings.effectsUi;
+  const alerts = snap.settings.alerts;
+  const set = (patch: Partial<typeof cfg>): void => api.updateSettings({ effectsUi: { ...cfg, ...patch } });
+  const setAlerts = (patch: Partial<typeof alerts>): void => api.updateSettings({ alerts: { ...alerts, ...patch } });
+  const tracked = new Set(cfg.tracked);
+  return (
+    <>
+      <Section title="Wygląd kafelków">
+        <Row title="Rozmiar kafelka">
+          <span className="flex items-center gap-2.5">
+            <input type="range" min={20} max={72} step={2} value={cfg.iconSize} aria-label="Rozmiar kafelka bufa" onChange={(e) => set({ iconSize: Number(e.target.value) })} />
+            <span className="num w-10 text-right text-[12px] text-ink-dim">{cfg.iconSize} px</span>
+          </span>
+        </Row>
+        <Row title="Układ">
+          <select className={`${control} w-32`} aria-label="Układ kafelków" value={cfg.layout} onChange={(e) => set({ layout: e.target.value === 'column' ? 'column' : 'row' })}>
+            <option value="row">Poziomo</option>
+            <option value="column">Pionowo</option>
+          </select>
+        </Row>
+        <Row title="Kolejność">
+          <select className={`${control} w-44`} aria-label="Kolejność bufów" value={cfg.sort} onChange={(e) => set({ sort: e.target.value === 'name' ? 'name' : e.target.value === 'newest' ? 'newest' : 'left' })}>
+            <option value="left">Najkrócej zostało</option>
+            <option value="newest">Najnowsze</option>
+            <option value="name">Po nazwie</option>
+          </select>
+        </Row>
+        <Row title="Czas na kafelku">
+          <Switch label="Czas na kafelku" checked={cfg.showTime} onChange={(v) => set({ showTime: v })} />
+        </Row>
+        <Row title="Nazwa pod kafelkiem">
+          <Switch label="Nazwa pod kafelkiem" checked={cfg.showNames} onChange={(v) => set({ showNames: v })} />
+        </Row>
+        <Row title="Ostrzeżenie przed końcem" hint="Czas zmienia kolor na czerwony tyle sekund przed końcem.">
+          <select className={`${control} w-24`} aria-label="Ostrzeżenie przed końcem" value={cfg.warnSec} onChange={(e) => set({ warnSec: Number(e.target.value) })}>
+            {[0, 2, 3, 5, 10, 15, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row title="Najwięcej kafelków" hint="Na jednym pasku (przypięte zawsze się mieszczą).">
+          <select className={`${control} w-28`} aria-label="Najwięcej kafelków" value={cfg.maxShown} onChange={(e) => set({ maxShown: Number(e.target.value) })}>
+            {[4, 6, 8, 12, 16, 24, 32].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+            <option value={0}>Wszystkie</option>
+          </select>
+        </Row>
+      </Section>
+
+      <Section title="Bufy">
+        <Row title="Tylko w trakcie walki">
+          <Switch label="Bufy tylko w walce" checked={cfg.onlyInCombat} onChange={(v) => set({ onlyInCombat: v })} />
+        </Row>
+        <Row title="Efekty bez końca" hint="Pasywki i postawy, które trwają bez limitu czasu.">
+          <Switch label="Efekty bez końca" checked={cfg.showPermanent} onChange={(v) => set({ showPermanent: v })} />
+        </Row>
+        <Row title="Drużyna i boss: tylko twoje" hint="Na pasku drużyny i bossa pokazuj tylko efekty, które sam rzuciłeś.">
+          <Switch label="Tylko twoje efekty" checked={cfg.onlyMine} onChange={(v) => set({ onlyMine: v })} />
+        </Row>
+        <IdListRow title="Zawsze na początku" hint="Numery efektów (widać je po najechaniu na kafelek), które mają być pierwsze." ids={cfg.pinned} label="Efekty zawsze na początku" onChange={(ids) => set({ pinned: ids })} />
+        <IdListRow title="Ukryte" hint="Numery efektów i umiejętności, których nie pokazywać." ids={cfg.hidden} label="Ukryte efekty" onChange={(ids) => set({ hidden: ids })} />
+      </Section>
+
+      <Section title="Cooldowny">
+        <Row title="Pokazuj też gotowe" hint="Śledzone umiejętności z zieloną ramką, gdy cooldown się skończył.">
+          <Switch label="Pokazuj gotowe umiejętności" checked={cfg.showReady} onChange={(v) => set({ showReady: v })} />
+        </Row>
+        <Row title="Najkrótszy cooldown">
+          <select className={`${control} w-24`} aria-label="Najkrótszy pokazywany cooldown" value={cfg.minCooldownSec} onChange={(e) => set({ minCooldownSec: Number(e.target.value) })}>
+            {[3, 5, 8, 10, 15, 20, 30, 60].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        {snap.effects.known.length === 0 ? (
+          <p className="m-0 text-[11px] text-ink-mute">Lista umiejętności pojawi się, gdy użyjesz ich w grze co najmniej dwa razy (aplikacja mierzy wtedy cooldown).</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <p className="m-0 text-[11px] text-ink-mute">Śledzone umiejętności (nic nie zaznaczone = wszystkie):</p>
+            {snap.effects.known.map((k) => (
+              <Row key={k.skill} title={k.name ?? `#${k.skill}`} hint={`Cooldown ok. ${(k.cooldownMs / 1000).toFixed(1)} s`}>
+                <Switch
+                  label={`Śledź ${k.name ?? k.skill}`}
+                  checked={tracked.has(k.skill)}
+                  onChange={(v) => set({ tracked: v ? [...cfg.tracked, k.skill] : cfg.tracked.filter((x) => x !== k.skill) })}
+                />
+              </Row>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Alerty bufów i cooldownów">
+        <Row title="Koniec twojego bufa" hint="Napis i głos (jeśli włączony) przed końcem bufa, który rzuciłeś.">
+          <span className="flex items-center gap-2">
+            <select className={`${control} w-20`} aria-label="Ile sekund przed końcem bufa" value={alerts.buffEndSec} onChange={(e) => setAlerts({ buffEndSec: Number(e.target.value) })}>
+              {[0, 1, 2, 3, 5, 10].map((n) => (
+                <option key={n} value={n}>
+                  {n} s
+                </option>
+              ))}
+            </select>
+            <Switch label="Alert: koniec bufa" checked={alerts.buffEnd} onChange={(v) => setAlerts({ buffEnd: v })} />
+          </span>
+        </Row>
+        <IdListRow title="Tylko te bufy" hint="Puste = każdy twój buf trwający co najmniej 10 s." ids={alerts.buffEndIds} label="Bufy z alertem końca" onChange={(ids) => setAlerts({ buffEndIds: ids })} />
+        <Row title="Cooldown gotowy">
+          <Switch label="Alert: cooldown gotowy" checked={alerts.cooldownReady} onChange={(v) => setAlerts({ cooldownReady: v })} />
+        </Row>
+        <IdListRow title="Tylko te umiejętności" hint="Puste = każda śledzona umiejętność." ids={alerts.cooldownIds} label="Umiejętności z alertem gotowości" onChange={(ids) => setAlerts({ cooldownIds: ids })} />
+      </Section>
+    </>
+  );
+}
+
 function Look({ snap }: { snap: OverlaySnapshot }) {
   const { settings } = snap;
   const api = window.overlay;
   return (
     <>
       <Section title="Okna na ekranie">
-        {PANEL_IDS.filter((id) => id !== 'pvp').map((id) => (
+        {PANEL_IDS.filter((id) => id !== 'pvp' && !(FLOATER_IDS as readonly PanelId[]).includes(id)).map((id) => (
           <Row key={id} title={PANEL_LABEL[id]}>
             <Switch label={`Pokaż okno ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
           </Row>
@@ -190,6 +540,14 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
         <Row title="Zakładka Lobby w oknie DPS" hint="Trzecia zakładka obok Bossy i PvP: drużyna z gotowością, GS i CP. Włącza się sama, gdy pojawia się lobby i nie trwa walka.">
           <Switch label="Lobby w oknie DPS" checked={settings.showLobby} onChange={(v) => api.updateSettings({ showLobby: v })} />
         </Row>
+      </Section>
+      <Section title="Floatery na ekranie">
+        {FLOATER_IDS.map((id) => (
+          <Row key={id} title={PANEL_LABEL[id]} hint={FLOATER_HINT[id]}>
+            <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+          </Row>
+        ))}
+        <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania.</p>
       </Section>
       <ClassLegend snap={snap} />
       <ColorSettingsSection snap={snap} />
@@ -282,6 +640,13 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   target: 'Control+Alt+3',
   daily: 'Control+Alt+4',
   pets: 'Control+Alt+6',
+  boss: 'Control+Alt+7',
+  alerts: 'Control+Alt+8',
+  summary: 'Control+Alt+9',
+  buffs: 'Control+Shift+1',
+  partyBuffs: 'Control+Shift+2',
+  debuffs: 'Control+Shift+3',
+  cooldowns: 'Control+Shift+4',
 };
 
 /** The shortcut that pins / unpins one window: unassigned until you choose modifiers and a key. */
@@ -387,11 +752,12 @@ function PetImport() {
   );
 }
 
-function Behavior({ snap }: { snap: OverlaySnapshot }) {
+function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 'meter' | 'pets' }) {
   const { settings } = snap;
   const api = window.overlay;
   return (
     <>
+      {part === 'visibility' && (
       <Section title="Widoczność">
         <Row title="Ukrywaj przy kursorze" hint="Okna z licznikami znikają, gdy w grze pojawia się kursor (mapa, ekwipunek, menu).">
           <Switch label="Ukrywaj przy kursorze" checked={settings.hideOnCursor} onChange={(v) => api.updateSettings({ hideOnCursor: v })} />
@@ -406,6 +772,9 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
           />
         </Row>
       </Section>
+      )}
+      {part === 'meter' && (
+      <>
       <Section title="Okienko po śmierci">
         <Row title="Pokazuj okienko po śmierci" hint="Po twoim zgonie pokazuje, kto cię zabił (klasa, GS, CP), i daje przyciski +K / +D / cofnij do ręcznej poprawki K/D/A. Wyłączone: okienko w ogóle się nie pojawia, a zgony nadal liczą się w K/D/A.">
           <Switch label="Pokazuj okienko po śmierci" checked={settings.deathPopup} onChange={(v) => api.updateSettings({ deathPopup: v })} />
@@ -429,6 +798,9 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
           <Switch label="Historia: tylko bossy" checked={settings.historyBossOnly} onChange={(v) => api.updateSettings({ historyBossOnly: v })} />
         </Row>
       </Section>
+      </>
+      )}
+      {part === 'pets' && (
       <Section title="Zwierzaki">
         <Row title="Liczba wierszy" hint="Ile petów pokazuje okno naraz (przypięte liczą się do limitu). Rangi i dusze wczytują się przy logowaniu postaci; później rosną na bieżąco z nagród.">
           <select className={`${control} w-16`} aria-label="Liczba wierszy petów" value={settings.petsRows} onChange={(e) => api.updateSettings({ petsRows: Number(e.target.value) })}>
@@ -449,6 +821,9 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
           <Switch label="Najbliżej MAX na górze" checked={settings.petsSortMax} onChange={(v) => api.updateSettings({ petsSortMax: v })} />
         </Row>
       </Section>
+      )}
+      {part === 'meter' && (
+      <>
       <Section title="Leczenie w tabeli DPS">
         <Row
           title="Pokaż leczenie"
@@ -534,6 +909,8 @@ function Behavior({ snap }: { snap: OverlaySnapshot }) {
           </button>
         </Row>
       </Section>
+      </>
+      )}
     </>
   );
 }
@@ -743,7 +1120,12 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
         <div role="tabpanel" className="min-w-0 flex-1 overflow-y-auto p-5">
           <h3 className="m-0 mb-4 text-[18px] font-bold">{TABS.find((t) => t.id === tab)?.label}</h3>
           {tab === 'look' && <Look snap={snap} />}
-          {tab === 'behavior' && <Behavior snap={snap} />}
+          {tab === 'meter' && <Behavior snap={snap} part="meter" />}
+          {tab === 'boss' && <Floaters snap={snap} part="boss" />}
+          {tab === 'buffs' && <EffectsSettings snap={snap} />}
+          {tab === 'alerts' && <Floaters snap={snap} part="alerts" />}
+          {tab === 'pets' && <Behavior snap={snap} part="pets" />}
+          {tab === 'behavior' && <Behavior snap={snap} part="visibility" />}
           {tab === 'hotkeys' && <Hotkeys snap={snap} />}
           {tab === 'privacy' && <Privacy snap={snap} />}
           {tab === 'about' && <About hotkeys={snap.settings.hotkeys} snap={snap} />}

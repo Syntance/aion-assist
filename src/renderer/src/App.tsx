@@ -11,6 +11,8 @@ import { HistoryWindow, PlayersWindow } from './components/History';
 import { ViewContext } from './components/Panel';
 import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
+import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
+import { AlertsFloater, BossFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
 
 /** The toolbar (and the windows that hang off it) shows while the game is in front, in edit mode, pinned, or forced on; a forced "hide" wins. */
@@ -41,6 +43,8 @@ export function App() {
   const [petsOpen, setPetsOpen] = useState(false);
   const [mapPet, setMapPet] = useState<{ id: number; name: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const alerts = useAlerts(snap);
+  const summary = useFightSummary(snap);
   const colors = snap?.settings.colors;
   useEffect(() => {
     // custom colours become CSS variables on the page root (class bars, your row, the "JA" tag)
@@ -117,6 +121,13 @@ export function App() {
         <DailyPanel snap={snap} />
         <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={openHistory} historyOpen={historyOpen} />
         <TargetPanel snap={snap} />
+        <BossFloater snap={snap} />
+        <AlertsFloater snap={snap} alerts={alerts} />
+        <SummaryFloater snap={snap} summary={summary} />
+        <BuffsFloater snap={snap} />
+        <PartyBuffsFloater snap={snap} />
+        <DebuffsFloater snap={snap} />
+        <CooldownsFloater snap={snap} />
         <PetsPanel
           snap={snap}
           onFinder={() => setPetsOpen(true)}

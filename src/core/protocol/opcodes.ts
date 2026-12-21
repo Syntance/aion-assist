@@ -32,6 +32,9 @@ export const OPCODE_NAMES = [
   'petRank',
   'ticketSnapshot',
   'ticketUpdate',
+  'buffAdd',
+  'buffEnd',
+  'cooldownChange',
 ] as const;
 
 export type OpcodeName = (typeof OPCODE_NAMES)[number];
@@ -46,6 +49,12 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   death: 0x4236,
   teleport: 0x2336,
   partyRoster: 0x0297,
+  /** An effect put on an entity: target, slot, effect id, duration, caster (Abyss capture 2026-11-19: 1610 adds matched their removal after the duration). */
+  buffAdd: 0x2a38,
+  /** Effects taken off an entity, by slot. */
+  buffEnd: 0x2c38,
+  /** A cooldown cut or reset: skill and the time left. */
+  cooldownChange: 0x4738,
   /** The party finder list: every listed party, each laid out like a roster (yours included, before the roster itself comes). */
   partyList: 0x0197,
   partyLeftWorld: 0x1392,

@@ -2,12 +2,15 @@ import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
 import { dpsSeconds } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
+import { baseSkill, buffSkill, EffectTracker } from './effects';
 import {
   classFromCode,
   classFromSkill,
   factionFromServer,
   type ClassName,
   type DailySnapshot,
+  type BuffView,
+  type EffectsSnapshot,
   type EncounterRecord,
   type EncounterRow,
   type PlayerDetail,
@@ -67,6 +70,8 @@ export interface EngineStore {
   odyle?: Record<string, { basic: number; charged: number; at: number }>;
   /** Last max HP the game reported per character (it arrives rarely, so PvP percentages need it remembered). */
   maxHp?: Record<string, number>;
+  /** Learned cooldown (ms) per skill of yours: the shortest gap seen between two casts. */
+  cooldowns?: Record<string, number>;
   /** The character played last: lets Odyle and max HP come back at startup, before the game names the character again. */
   lastSelf?: string;
 }
@@ -369,6 +374,7 @@ export class Engine {
   private readonly entities = new Map<number, string>();
   private readonly profiles = new Map<string, Profile>();
   private party = new Set<string>();
+  private readonly effects: EffectTracker;
   /** Player records and the roster as received, kept so a restart can restore them (see EngineContext). */
   private readonly playerRecords = new Map<number, Extract<GameEvent, { t: 'player' }>>();
   private lastParty: Extract<GameEvent, { t: 'party' }> | null = null;
@@ -440,6 +446,7 @@ export class Engine {
   private lastDuelEndAt = 0;
 
   constructor(private readonly opts: EngineOptions) {
+    this.effects = new EffectTracker((opts.store.cooldowns ??= {}));
     const last = opts.store.lastSelf;
     if (last) {
       this.restoreOdyle(last);
@@ -695,6 +702,7 @@ export class Engine {
         this.lobby = null;
         break;
       case 'zone':
+        this.effects.clear();
         // entity ids are only meaningful inside one zone
         this.entities.clear();
         this.playerRecords.clear();
@@ -847,7 +855,17 @@ export class Engine {
         else this.summonOwners.delete(ev.id);
         if (this.summonOwners.size > 400) this.summonOwners.delete(this.summonOwners.keys().next().value as number);
         break;
+      case 'buffAdd':
+        this.effects.add(ev.target, ev.slot, ev.id, ev.durationMs, ev.caster, now);
+        break;
+      case 'buffEnd':
+        this.effects.remove(ev.target, ev.slots);
+        break;
+      case 'cooldownChange':
+        this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
+        break;
       case 'cast': {
+        if (ev.actor === this.selfId) this.effects.cast(baseSkill(ev.skill), now);
         // my side's casts feed the per-skill Casts column
         const name = this.playerName(ev.actor);
         if (name && this.meter && this.isMySide(name, ev.actor)) this.meter.cast(name, ev.skill);
@@ -1587,6 +1605,35 @@ export class Engine {
       card: this.card(this.target.name),
       record: this.opts.store.rivals[this.target.name] ?? null,
       source: this.target.source,
+    };
+  }
+
+  /** Buffs on you, your party and the boss you hit, plus your cooldowns. Names are filled in by the caller (the name dictionary lives there). */
+  effectsSnapshot(now: number): EffectsSnapshot {
+    const view = (target: number): BuffView[] => {
+      const out = new Map<number, BuffView>();
+      for (const b of this.effects.on(target, now)) {
+        const seen = out.get(b.id);
+        if (seen) {
+          seen.stacks++;
+          continue;
+        }
+        const left = b.durationMs === null ? null : Math.max(0, b.durationMs - (now - b.start));
+        out.set(b.id, { id: b.id, skill: buffSkill(b.id), name: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
+      }
+      return [...out.values()];
+    };
+    const party: EffectsSnapshot['party'] = [];
+    for (const [id, name] of this.entities) {
+      if (id === this.selfId || !this.party.has(name)) continue;
+      party.push({ name, className: this.profiles.get(name)?.className ?? null, buffs: view(id) });
+    }
+    return {
+      self: this.selfId !== null ? view(this.selfId) : [],
+      party,
+      target: this.focus ? view(this.focus.id) : [],
+      cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null })),
+      known: this.effects.known().map((k) => ({ ...k, name: null })),
     };
   }
 

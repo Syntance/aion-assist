@@ -64,6 +64,9 @@ export type GameEvent =
   | { t: 'petRank'; pet: number; rank: number }
   /** Odyle energy: basic and charged (bonus) balance; `snapshot` = the full list at login, so a missing pool means 0. */
   | { t: 'odyle'; snapshot: boolean; basic: number | null; charged: number | null }
+  | { t: 'buffAdd'; target: number; slot: number; id: number; durationMs: number | null; caster: number }
+  | { t: 'buffEnd'; target: number; slots: number[] }
+  | { t: 'cooldownChange'; skill: number; leftMs: number }
   | { t: 'partyLeft' }
   | { t: 'abyssPoints'; points: number; limit: number }
   | { t: 'mapLoad'; mapId: number }

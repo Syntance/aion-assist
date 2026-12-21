@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -105,6 +105,142 @@ const panelSchema = panelBase.extend({
 });
 export type PanelLayout = z.infer<typeof panelSchema>;
 
+const idList = z.array(z.number().int().nonnegative()).max(500);
+
+export const bossFloaterSchema = z.object({
+  /** Only while a fight runs (otherwise the last boss stays until the next one). */
+  onlyInCombat: z.boolean(),
+  showValue: z.boolean(),
+  showPct: z.boolean(),
+  showTtk: z.boolean(),
+  showStagger: z.boolean(),
+  showPartyDps: z.boolean(),
+  /** Bar height in px (before the window's own zoom). */
+  barHeight: z.number().int().min(6).max(48),
+  barColor: hexColor,
+});
+export type BossFloaterSettings = z.infer<typeof bossFloaterSchema>;
+export const DEFAULT_BOSS_FLOATER: BossFloaterSettings = {
+  onlyInCombat: false,
+  showValue: true,
+  showPct: true,
+  showTtk: true,
+  showStagger: true,
+  showPartyDps: true,
+  barHeight: 18,
+  barColor: '#d2453c',
+};
+
+export const alertsSchema = z.object({
+  /** Speak alerts aloud (Windows voices through the browser speech engine, offline). */
+  voice: z.boolean(),
+  /** Voice name as Windows lists it; empty = the system default. */
+  voiceName: z.string().max(200),
+  volume: z.number().min(0).max(1),
+  rate: z.number().min(0.5).max(2),
+  /** How long a banner stays in the alerts floater. */
+  bannerSec: z.number().int().min(2).max(30),
+  selfDeath: z.boolean(),
+  partyDeath: z.boolean(),
+  /** Boss HP crossing these percentages (each once per boss). */
+  bossHp: z.boolean(),
+  bossHpSteps: z.array(z.number().int().min(1).max(99)).max(10),
+  staggerBreak: z.boolean(),
+  /** The delay jumping above pingMs (at most once a minute). */
+  pingSpike: z.boolean(),
+  pingMs: z.number().int().min(50).max(2000),
+  /** A new lobby member joined your party. */
+  lobbyJoin: z.boolean(),
+  /** One of your buffs is about to end (buffEndSec before; buffEndIds empty = every buff of yours lasting 10 s or more). */
+  buffEnd: z.boolean().default(false),
+  buffEndSec: z.number().int().min(0).max(30).default(3),
+  buffEndIds: idList.default([]),
+  /** A cooldown is ready again (cooldownIds empty = every tracked cooldown). */
+  cooldownReady: z.boolean().default(false),
+  cooldownIds: idList.default([]),
+});
+export type AlertSettings = z.infer<typeof alertsSchema>;
+export const DEFAULT_ALERTS: AlertSettings = {
+  voice: true,
+  voiceName: '',
+  volume: 0.8,
+  rate: 1.1,
+  bannerSec: 6,
+  selfDeath: false,
+  partyDeath: true,
+  bossHp: true,
+  bossHpSteps: [50, 30, 10],
+  staggerBreak: true,
+  pingSpike: false,
+  pingMs: 250,
+  lobbyJoin: false,
+  buffEnd: false,
+  buffEndSec: 3,
+  buffEndIds: [],
+  cooldownReady: false,
+  cooldownIds: [],
+};
+
+export const summarySchema = z.object({
+  /** Seconds the summary stays after a fight (0 = until the next fight starts). */
+  autoHideSec: z.number().int().min(0).max(600),
+  /** Shortest fight worth a summary. */
+  minFightSec: z.number().int().min(0).max(600),
+  showRank: z.boolean(),
+  showHitRates: z.boolean(),
+  showHeal: z.boolean(),
+});
+export type SummarySettings = z.infer<typeof summarySchema>;
+export const DEFAULT_SUMMARY: SummarySettings = { autoHideSec: 30, minFightSec: 15, showRank: true, showHitRates: true, showHeal: true };
+
+/** The buff bars (yours, the party's, the boss's) and the cooldown panel. */
+export const effectsUiSchema = z.object({
+  /** Tile size in px (before the window's zoom). */
+  iconSize: z.number().int().min(20).max(72),
+  layout: z.enum(['row', 'column']),
+  sort: z.enum(['left', 'newest', 'name']),
+  showNames: z.boolean(),
+  showTime: z.boolean(),
+  /** The time turns red this many seconds before the end. */
+  warnSec: z.number().int().min(0).max(60),
+  /** Show effects without an end (passives, stances). */
+  showPermanent: z.boolean(),
+  /** Only while a fight runs. */
+  onlyInCombat: z.boolean(),
+  /** Most tiles per bar (0 = all). */
+  maxShown: z.number().int().min(0).max(60),
+  /** Effects never shown. */
+  hidden: idList,
+  /** Effects always first (and kept even past maxShown). */
+  pinned: idList,
+  /** Party bar: only effects you cast; the boss bar: only yours. */
+  onlyMine: z.boolean(),
+  /** Cooldowns: also list tracked skills that are ready. */
+  showReady: z.boolean(),
+  /** Cooldowns: only these skills (empty = every learned cooldown). */
+  tracked: idList,
+  /** Cooldowns shorter than this are left out. */
+  minCooldownSec: z.number().int().min(3).max(300),
+});
+export type EffectsUiSettings = z.infer<typeof effectsUiSchema>;
+export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
+  iconSize: 36,
+  layout: 'row',
+  sort: 'left',
+  showNames: false,
+  showTime: true,
+  warnSec: 5,
+  showPermanent: false,
+  onlyInCombat: false,
+  maxShown: 16,
+  hidden: [],
+  pinned: [],
+  onlyMine: true,
+  showReady: false,
+  tracked: [],
+  minCooldownSec: 5,
+};
+
 export const settingsSchema = z.object({
   panels: z.object({
     meter: panelSchema,
@@ -113,6 +249,14 @@ export const settingsSchema = z.object({
     daily: panelSchema,
     // added later: older settings files lack it
     pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false }),
+    // floaters (added in 0.1.87, off until switched on)
+    boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false }),
+    alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false }),
+    summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false }),
+    buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false }),
+    partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false }),
+    debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false }),
+    cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false }),
   }),
   opacity: z.number().min(0.05).max(1),
   /** Hide the overlay while the system cursor is visible (in-game menus). */
@@ -177,6 +321,14 @@ export const settingsSchema = z.object({
     .default(DEFAULT_HOTKEYS),
   /** One global shortcut per window that pins / unpins just that window (missing = no shortcut). */
   panelHotkeys: z.partialRecord(z.enum(PANEL_IDS), z.string().refine(isValidAccelerator, 'invalid shortcut')).default({}),
+  /** The boss HP floater: what it shows and the bar colour. */
+  bossFloater: bossFloaterSchema.default(DEFAULT_BOSS_FLOATER),
+  /** Alerts: which events raise one, the banner and the voice. */
+  alerts: alertsSchema.default(DEFAULT_ALERTS),
+  /** The fight summary floater shown when a fight ends. */
+  summary: summarySchema.default(DEFAULT_SUMMARY),
+  /** Buff bars and the cooldown panel. */
+  effectsUi: effectsUiSchema.default(DEFAULT_EFFECTS_UI),
   /** Toolbar position (always-visible settings bar). */
   toolbar: z
     .object({ x: z.number().min(0).max(10_000), y: z.number().min(0).max(10_000) })
@@ -200,6 +352,13 @@ export const DEFAULT_SETTINGS: Settings = {
     target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false },
     daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false },
     pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false },
+    boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false },
+    alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false },
+    summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false },
+    buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false },
+    partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false },
+    debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false },
+    cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false },
   },
   opacity: 0.94,
   hideOnCursor: true,
@@ -232,6 +391,10 @@ export const DEFAULT_SETTINGS: Settings = {
   showClock: true,
   hotkeys: DEFAULT_HOTKEYS,
   panelHotkeys: {},
+  bossFloater: DEFAULT_BOSS_FLOATER,
+  alerts: DEFAULT_ALERTS,
+  summary: DEFAULT_SUMMARY,
+  effectsUi: DEFAULT_EFFECTS_UI,
   toolbar: { x: 1100, y: 24 },
 };
 
@@ -445,6 +608,38 @@ export interface FocusSnapshot {
 }
 
 /** All in ms, null when there is no recent estimate. */
+export interface BuffView {
+  /** Effect id as the game sends it (names can be given to it like to skills). */
+  id: number;
+  /** The skill the effect comes from (base id), or null for food, potions and other non-skill effects. */
+  skill: number | null;
+  name: string | null;
+  /** null = no end (passive, stance). */
+  leftMs: number | null;
+  durationMs: number | null;
+  /** You cast it. */
+  mine: boolean;
+  /** Copies of the same effect on the entity (stacks). */
+  stacks: number;
+}
+
+export interface CooldownView {
+  skill: number;
+  name: string | null;
+  leftMs: number;
+  totalMs: number;
+}
+
+export interface EffectsSnapshot {
+  self: BuffView[];
+  party: { name: string; className: ClassName | null; buffs: BuffView[] }[];
+  /** Effects on the boss you hit (debuffs). */
+  target: BuffView[];
+  cooldowns: CooldownView[];
+  /** Your skills with a learned cooldown (the settings pick which to track). */
+  known: { skill: number; name: string | null; cooldownMs: number }[];
+}
+
 export interface PingSnapshot {
   /** The real delay: net + late. */
   ms: number | null;
@@ -644,6 +839,7 @@ export interface OverlaySnapshot {
   pvp: PvpSnapshot;
   target: TargetSnapshot | null;
   lobby: LobbySnapshot | null;
+  effects: EffectsSnapshot;
   daily: DailySnapshot;
   settings: Settings;
 }

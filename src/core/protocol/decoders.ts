@@ -85,15 +85,26 @@ function decodeCast(p: Uint8Array): GameEvent | null {
   return { t: 'cast', actor, skill };
 }
 
+/**
+ * `<id V> <head> <gate u8> [<len u8> <name>] <code u32>`. The head was 2 bytes until a game update in December 2026 made
+ * it 4 (`5f 00 00 00`, seen in an Abyss capture 2026-12-21): both are tried, the one giving a gate of 0/1 and a sane code wins.
+ * Gate 1: a name follows (some skill-made entities carry their owner's name: `01 08 "Orzelkas"`, seen live 2026-11-19).
+ */
 function decodeNpcSpawn(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const id = r.varint();
-  r.skip(2); // kind, flags
-  // gate 1: a name follows (some skill-made entities carry their owner's name: `01 08 "Orzelkas"`, seen live 2026-11-19)
-  if (r.u8() === 1) r.skip(r.u8());
-  const code = r.u32();
-  if (id < MIN_ENTITY_ID || code < 1000 || code > 0xffffff) return null;
-  return { t: 'npc', id, code, owner: summonOwner(p) };
+  if (id < MIN_ENTITY_ID) return null;
+  const start = r.pos;
+  for (const head of [4, 2]) {
+    let at = start + head;
+    const gate = p[at++];
+    if (gate === 1) at += 1 + (p[at] ?? 0);
+    else if (gate !== 0) continue;
+    if (at + 4 > p.length) continue;
+    const code = (p[at] | (p[at + 1] << 8) | (p[at + 2] << 16) | (p[at + 3] << 24)) >>> 0;
+    if (code >= 1000 && code <= 0xffffff) return { t: 'npc', id, code, owner: summonOwner(p) };
+  }
+  return null;
 }
 
 const OWNER_MARK = [0x07, 0x02, 0x06];
@@ -547,6 +558,52 @@ function partyListHeader(
   return { title, leaderId: peekU32(p, at), dungeonId: dungeon > 0 && dungeon < 10_000_000 ? dungeon : null };
 }
 
+/** `<target varint> <u8> <u8 flags> <slot varint> <effect id u32> <duration ms i32, -1 = no end> ... <caster varint after the start time>`. */
+function decodeBuffAdd(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const target = r.varint();
+  r.u8();
+  r.u8();
+  const slot = r.varint();
+  const id = r.u32();
+  const raw = r.u32();
+  const duration = raw > 0x7fffffff ? raw - 0x1_0000_0000 : raw;
+  if (target <= 0 || id <= 0 || duration < -1 || duration > 24 * 3_600_000) return null;
+  // 4 bytes, the start time (u64 epoch ms), then the caster
+  let caster = 0;
+  if (r.remaining >= 12 + 1) {
+    r.skip(12);
+    caster = r.varint();
+  }
+  return { t: 'buffAdd', target, slot, id, durationMs: duration < 0 ? null : duration, caster };
+}
+
+/** `<target varint> <count varint>`, then per effect `<u8> <slot varint> <u8>`. */
+function decodeBuffEnd(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const target = r.varint();
+  const count = r.varint();
+  if (target <= 0 || count < 1 || count > 64) return null;
+  const slots: number[] = [];
+  for (let i = 0; i < count && r.remaining >= 3; i++) {
+    r.u8();
+    slots.push(r.varint());
+    r.u8();
+  }
+  return slots.length > 0 ? { t: 'buffEnd', target, slots } : null;
+}
+
+/** `<u8 count> <skill u32> <time left ms varint>`. */
+function decodeCooldownChange(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  if (r.remaining < 6) return null;
+  r.u8();
+  const skill = r.u32();
+  const leftMs = r.varint();
+  if (skill < 10_000_000 || skill > 99_999_999 || leftMs > 30 * 60_000) return null;
+  return { t: 'cooldownChange', skill, leftMs };
+}
+
 function readRosterMember(
   p: Uint8Array,
   i: number,
@@ -634,6 +691,9 @@ export class PacketDecoder {
     this.table.set(opcodes.teleport, decodeTeleport);
     this.table.set(opcodes.partyRoster, decodePartyRoster);
     this.table.set(opcodes.partyList, decodePartyList);
+    this.table.set(opcodes.buffAdd, decodeBuffAdd);
+    this.table.set(opcodes.buffEnd, decodeBuffEnd);
+    this.table.set(opcodes.cooldownChange, decodeCooldownChange);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.partyLeftInstance, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.abyssPoints, decodeAbyssPoints);

@@ -27,6 +27,27 @@ describe('panel settings', () => {
     expect(Object.values(loaded.panels).every((p) => p.pinned === false)).toBe(true);
     expect(loaded.hotkeys).toEqual(DEFAULT_HOTKEYS);
   });
+
+  it('settings from before the floaters load with them switched off and default options', () => {
+    const old = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown>;
+    const panels = old.panels as Record<string, unknown>;
+    delete panels.boss;
+    delete panels.alerts;
+    delete panels.summary;
+    delete old.bossFloater;
+    delete old.alerts;
+    delete old.summary;
+    const loaded = settingsSchema.parse(old);
+    expect([loaded.panels.boss.visible, loaded.panels.alerts.visible, loaded.panels.summary.visible]).toEqual([false, false, false]);
+    expect(loaded.alerts.bossHpSteps).toEqual([50, 30, 10]);
+    expect(loaded.bossFloater.barColor).toBe('#d2453c');
+    expect(loaded.summary.autoHideSec).toBe(30);
+  });
+
+  it('rejects broken floater options', () => {
+    expect(settingsPatchSchema.safeParse({ alerts: { ...DEFAULT_SETTINGS.alerts, bossHpSteps: [0] } }).success).toBe(false);
+    expect(settingsPatchSchema.safeParse({ bossFloater: { ...DEFAULT_SETTINGS.bossFloater, barColor: 'red' } }).success).toBe(false);
+  });
 });
 
 describe('global shortcuts', () => {
