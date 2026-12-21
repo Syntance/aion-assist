@@ -37,17 +37,25 @@ function OpacityControl({ id, title, value, own }: { id: PanelId; title: string;
     <span className="flex items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()} data-nodrag>
       {open && (
         <>
-          <input
-            type="range"
-            min={5}
-            max={100}
-            step={5}
-            value={pct}
-            aria-label={`Przezroczystość okna ${title}`}
-            onChange={(e) => window.overlay.updatePanel({ id, layout: { opacity: Number(e.target.value) / 100 } })}
-            className="h-1 w-20 cursor-pointer accent-[var(--color-accent)]"
-          />
-          <span className="num w-8 text-right text-[10.5px] text-ink-dim">{pct}%</span>
+          <button
+            type="button"
+            aria-label={`Bardziej przezroczyste okno ${title}`}
+            disabled={pct <= 5}
+            onClick={() => window.overlay.updatePanel({ id, layout: { opacity: Math.min(100, Math.max(5, pct - 5)) / 100 } })}
+            className="grid size-5 shrink-0 place-items-center rounded-[4px] text-[13px] font-bold leading-none text-ink-dim ring-1 ring-line transition-colors duration-150 hover:bg-row hover:text-ink disabled:opacity-40"
+          >
+            −
+          </button>
+          <span className="num w-8 text-center text-[10.5px] text-ink-dim">{pct}%</span>
+          <button
+            type="button"
+            aria-label={`Mniej przezroczyste okno ${title}`}
+            disabled={pct >= 100}
+            onClick={() => window.overlay.updatePanel({ id, layout: { opacity: Math.min(100, Math.max(5, pct + 5)) / 100 } })}
+            className="grid size-5 shrink-0 place-items-center rounded-[4px] text-[13px] font-bold leading-none text-ink-dim ring-1 ring-line transition-colors duration-150 hover:bg-row hover:text-ink disabled:opacity-40"
+          >
+            +
+          </button>
           {own && (
             <button
               type="button"
