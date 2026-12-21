@@ -29,6 +29,55 @@ type Drag = { kind: 'move' | 'resize' | 'height' | 'scale'; startX: number; star
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** Background opacity of one window, from its title bar: a small button that opens a slider next to it. */
+function OpacityControl({ id, title, value, own }: { id: PanelId; title: string; value: number; own: boolean }) {
+  const [open, setOpen] = useState(false);
+  const pct = Math.round(value * 100);
+  return (
+    <span className="flex items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()} data-nodrag>
+      {open && (
+        <>
+          <input
+            type="range"
+            min={5}
+            max={100}
+            step={5}
+            value={pct}
+            aria-label={`Przezroczystość okna ${title}`}
+            onChange={(e) => window.overlay.updatePanel({ id, layout: { opacity: Number(e.target.value) / 100 } })}
+            className="h-1 w-20 cursor-pointer accent-[var(--color-accent)]"
+          />
+          <span className="num w-8 text-right text-[10.5px] text-ink-dim">{pct}%</span>
+          {own && (
+            <button
+              type="button"
+              title="Jak wszystkie okna (krycie z paska)"
+              aria-label={`Wspólna przezroczystość dla okna ${title}`}
+              onClick={() => window.overlay.updatePanel({ id, layout: { opacity: null } })}
+              className="rounded-[4px] px-1 text-[10px] font-semibold text-ink-mute hover:bg-row hover:text-ink"
+            >
+              ↺
+            </button>
+          )}
+        </>
+      )}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Przezroczystość okna ${title}: ${pct}%`}
+        title={`Przezroczystość: ${pct}%`}
+        onClick={() => setOpen(!open)}
+        className={`grid size-5 shrink-0 place-items-center rounded-[4px] transition-[background-color,color] duration-150 hover:bg-row ${open || own ? 'text-accent' : 'text-ink-mute hover:text-ink'}`}
+      >
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" />
+        </svg>
+      </button>
+    </span>
+  );
+}
+
 /** A movable / resizable overlay panel. Dragging only works in edit mode. */
 export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, bare = false, children }: Props) {
   const [draft, setDraft] = useState<PanelLayout | null>(null);
@@ -129,6 +178,7 @@ export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, 
         {heading}
         {sub}
         <div className="ml-auto flex items-center gap-2 text-[11px] text-ink-dim">{aside}</div>
+        <OpacityControl id={id} title={title} value={layout.opacity ?? view.opacity} own={layout.opacity !== null} />
         <button
           type="button"
           aria-pressed={layout.pinned}

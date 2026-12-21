@@ -10,6 +10,7 @@ import {
   type ClassName,
   type DailySnapshot,
   type BuffView,
+  type StaggerView,
   type EffectsSnapshot,
   type EncounterRecord,
   type EncounterRow,
@@ -366,6 +367,48 @@ export const isWorldNpc = (code: number): boolean => code >= 2_100_000 && code <
  */
 const BOSS_HOLD_MS = 15 * 60_000;
 
+/** Stagger gauge of one NPC: the game sends what is still missing; the samples give the rate the group breaks it at. */
+export interface StaggerState {
+  max: number;
+  rest: number;
+  broken: boolean;
+  at: number;
+  brokenAt: number | null;
+  /** (time, rest) over the last few seconds, oldest first. */
+  samples: [number, number][];
+}
+
+/** How long a boss stays staggered, by NPC code (from NotMeter's table); every other boss: 5 s. */
+const STAGGER_WINDOW_MS: Readonly<Record<number, number>> = { 2090719: 10_000, 2300290: 10_000, 2301014: 10_000, 2320171: 8000 };
+export const staggerWindowMs = (code: number | null): number => (code !== null ? (STAGGER_WINDOW_MS[code] ?? 5000) : 5000);
+/** The rate is taken over this window: long enough to smooth single hits, short enough to follow a burst. */
+const STAGGER_RATE_MS = 8000;
+
+export function nextStagger(prev: StaggerState | undefined, ev: { max: number; rest: number; broken: boolean }, now: number): StaggerState {
+  if (ev.broken) return { max: prev?.max ?? 0, rest: 0, broken: true, at: now, brokenAt: prev?.broken ? prev.brokenAt : now, samples: [] };
+  // a full gauge after a break (or a fresh boss) starts the count again
+  const samples = prev && !prev.broken && ev.rest <= prev.rest ? prev.samples.filter(([t]) => now - t <= STAGGER_RATE_MS) : [];
+  samples.push([now, ev.rest]);
+  return { max: ev.max, rest: ev.rest, broken: false, at: now, brokenAt: null, samples };
+}
+
+export function staggerView(st: StaggerState, code: number | null, now: number): StaggerView {
+  const windowMs = staggerWindowMs(code);
+  if (st.broken) {
+    const since = st.brokenAt !== null ? now - st.brokenAt : 0;
+    return { pct: 0, broken: true, max: st.max, rest: 0, etaSec: null, windowMs, windowLeftMs: Math.max(0, windowMs - since) };
+  }
+  const recent = st.samples.filter(([t]) => now - t <= STAGGER_RATE_MS);
+  let etaSec: number | null = null;
+  if (recent.length >= 2) {
+    const [t0, r0] = recent[0]!;
+    // the rate runs to now, so a pause in the damage makes the estimate grow
+    const rate = (r0 - st.rest) / Math.max(1, now - t0);
+    if (rate > 0) etaSec = st.rest / rate / 1000;
+  }
+  return { pct: st.max > 0 ? st.rest / st.max : 0, broken: false, max: st.max, rest: st.rest, etaSec, windowMs, windowLeftMs: null };
+}
+
 export class Engine {
   /** Set whenever persisted data (rivals, daily) changed; the host clears it after saving. */
   dirty = false;
@@ -411,7 +454,7 @@ export class Engine {
   private readonly hp = new Map<number, { cur: number | null; max: number | null; at: number }>();
   /** Highest HP value ever seen per entity (survives its death record; cleared on zone change). */
   private readonly hpPeak = new Map<number, number>();
-  private readonly stagger = new Map<number, { max: number; rest: number; broken: boolean; at: number }>();
+  private readonly stagger = new Map<number, StaggerState>();
   /** The NPC I hit last: the closest observable thing to "my target". */
   private focus: { id: number; at: number } | null = null;
   /** Foe name -> last time they traded damage with my side (the death pop-up offers the latest ones). */
@@ -829,7 +872,7 @@ export class Engine {
         break;
       }
       case 'stagger':
-        this.stagger.set(ev.id, { max: ev.max, rest: ev.rest, broken: ev.broken, at: now });
+        this.stagger.set(ev.id, nextStagger(this.stagger.get(ev.id), ev, now));
         break;
       case 'abyssPoints':
         this.onAbyssPoints(ev.points, ev.limit, now);
@@ -1502,7 +1545,7 @@ export class Engine {
       hpMax: max,
       hpPct: cur !== null && max !== null && max > 0 ? Math.min(1, cur / max) : null,
       ttkSec: cur !== null && cur > 0 && groupDps > 0 ? cur / groupDps : null,
-      stagger: st ? { pct: st.max > 0 ? st.rest / st.max : 0, broken: st.broken } : null,
+      stagger: st ? staggerView(st, code, now) : null,
     };
   }
 

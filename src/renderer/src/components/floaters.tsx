@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { AlertSettings, OverlaySnapshot, PlayerDetail } from '@shared/types';
-import { clock, compact, percent } from '../format';
+import { clock, compact, percent, ttkText } from '../format';
 import { Panel, PreviewContext } from './Panel';
 
 /**
@@ -8,11 +8,6 @@ import { Panel, PreviewContext } from './Panel';
  * Each is off until switched on in the settings; outside layout editing they only show when they have something to say.
  */
 
-const ttkText = (sec: number | null): string => {
-  if (sec === null) return '—';
-  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
-  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
-};
 
 // --- boss HP --------------------------------------------------------------------------
 
@@ -76,6 +71,62 @@ export function BossFloater({ snap }: { snap: OverlaySnapshot }) {
             </div>
             {focus.stagger.broken && <span className="font-bold text-accent">ZŁAMANY</span>}
           </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+// --- stagger --------------------------------------------------------------------------
+
+/**
+ * Pops up while the boss has a stagger gauge: how many points are still missing out of how many, and how soon the group
+ * breaks it at the current pace. Once broken it counts down how long the boss stays staggered.
+ */
+export function StaggerFloater({ snap }: { snap: OverlaySnapshot }) {
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
+  const focus = snap.meter.focus;
+  const st = focus?.stagger ?? null;
+  const show = st !== null && st.max > 0 && snap.meter.active;
+  if (!show && !editMode && !preview) return null;
+  const done = st ? (st.broken ? 1 : 1 - st.pct) : 0;
+  const left = st?.windowLeftMs ?? null;
+  return (
+    <Panel id="stagger" title="Stagger bossa" layout={snap.settings.panels.stagger} editMode={editMode}>
+      <div className="px-3 py-2" aria-live="polite">
+        {!st ? (
+          <p className="m-0 text-[11.5px] text-ink-dim">Pokaże się, gdy boss ma pasek staggera.</p>
+        ) : st.broken ? (
+          <>
+            <div className="flex items-baseline gap-2">
+              <span className="text-[14px] font-extrabold tracking-[0.04em] text-accent">STAGGER!</span>
+              <span className="text-[11px] text-ink-mute">bij teraz</span>
+              <span className="num ml-auto text-[18px] font-bold text-ink">{left !== null ? `${(left / 1000).toFixed(1)} s` : '—'}</span>
+            </div>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-panel-head" role="progressbar" aria-label="Pozostały czas staggera" aria-valuemin={0} aria-valuemax={st.windowMs} aria-valuenow={left ?? 0}>
+              <span className="block h-full w-full bg-accent" style={{ transform: `scaleX(${left !== null ? left / st.windowMs : 0})`, transformOrigin: 'left' }} />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-baseline gap-2 text-[11.5px]">
+              <span className="font-bold text-ink">Stagger</span>
+              <span className="num text-ink-dim">
+                brakuje <b className="font-bold text-ink">{st.rest.toLocaleString('pl-PL')}</b> / {st.max.toLocaleString('pl-PL')}
+              </span>
+              <span className="num ml-auto text-[15px] font-bold text-good" title="Przy obecnym tempie zbijania staggera przez drużynę">
+                {st.etaSec !== null ? `${ttkText(st.etaSec)}` : '—'}
+              </span>
+            </div>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-panel-head" role="progressbar" aria-label="Zbity stagger" aria-valuemin={0} aria-valuemax={st.max} aria-valuenow={st.max - st.rest}>
+              <span className="bar-fill block h-full w-full bg-cls-spiritmaster" style={{ transform: `scaleX(${done})`, transformOrigin: 'left' }} />
+            </div>
+            <div className="num mt-1 flex text-[10.5px] text-ink-mute">
+              <span>zbite {Math.round(done * 100)}%</span>
+              <span className="ml-auto">{st.etaSec !== null ? 'do staggera' : 'nikt nie zbija'}</span>
+            </div>
+          </>
         )}
       </div>
     </Panel>

@@ -3,7 +3,7 @@ import { KdaButtons } from './KdaButtons';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { OverlaySnapshot, PlayerCard, PvpDuel, PvpRow, RivalRecord } from '@shared/types';
-import { clock, compact, grouped, percent, signed } from '../format';
+import { clock, compact, grouped, percent, signed, ttkText } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { Panel, ViewContext } from './Panel';
 import { Renamable } from './Renamable';
@@ -29,11 +29,6 @@ const CAPTURE_TEXT: Record<OverlaySnapshot['capture']['state'], string> = {
 // --- DPS meter ----------------------------------------------------------------------
 
 
-function ttkText(sec: number | null): string {
-  if (sec === null) return '—';
-  if (sec < 90) return `${Math.max(1, Math.round(sec))} s`;
-  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
-}
 
 /** The boss bar: name, HP (current / max, %), party DPS and predicted time to kill, plus the stagger gauge. */
 /** Party damage and party deaths (shown next to the party DPS). */

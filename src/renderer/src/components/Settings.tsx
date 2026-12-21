@@ -6,7 +6,7 @@ import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settin
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -163,7 +163,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -366,6 +366,7 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
   boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
   alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
 };
 
@@ -664,6 +665,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   boss: 'Control+Alt+7',
   alerts: 'Control+Alt+8',
   summary: 'Control+Alt+9',
+  stagger: 'Control+Alt+0',
   buffs: 'Control+Shift+1',
   partyBuffs: 'Control+Shift+2',
   debuffs: 'Control+Shift+3',

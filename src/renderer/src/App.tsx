@@ -12,7 +12,7 @@ import { ViewContext } from './components/Panel';
 import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
-import { AlertsFloater, BossFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
+import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
 
 /** The toolbar (and the windows that hang off it) shows while the game is in front, in edit mode, pinned, or forced on; a forced "hide" wins. */
@@ -122,6 +122,7 @@ export function App() {
         <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={openHistory} historyOpen={historyOpen} />
         <TargetPanel snap={snap} />
         <BossFloater snap={snap} />
+        <StaggerFloater snap={snap} />
         <AlertsFloater snap={snap} alerts={alerts} />
         <SummaryFloater snap={snap} summary={summary} />
         <BuffsFloater snap={snap} />

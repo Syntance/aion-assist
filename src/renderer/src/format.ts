@@ -26,3 +26,12 @@ export function clock(ms: number): string {
   const total = Math.floor(ms / 1000);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
+
+/** Time to kill (or to break the stagger): seconds up to a minute, then minutes and seconds ("2 min 05 s"). */
+export function ttkText(sec: number | null): string {
+  if (sec === null || !Number.isFinite(sec)) return '—';
+  const s = Math.max(1, Math.round(sec));
+  if (s <= 60) return `${s} s`;
+  const rest = s % 60;
+  return rest === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${String(rest).padStart(2, '0')} s`;
+}

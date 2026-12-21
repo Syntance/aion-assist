@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { acceleratorLabel } from '@shared/keys';
 import { PANEL_IDS, type OverlaySnapshot, type PanelId } from '@shared/types';
 
@@ -19,6 +19,7 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   partyBuffs: { label: 'Bufy drużyny', icon: 'M5.500 6a2 2 0 1 0 .01 0M10.500 6a2 2 0 1 0 .01 0M2 13c.5-2.200 2-3.300 3.500-3.300S8.500 10.800 9 13M7 13c.5-2.200 2-3.300 3.500-3.300S13.500 10.800 14 13' },
   debuffs: { label: 'Debuffy', icon: 'M8 2v7M8 12v.01M3 14h10L8 2Z' },
   cooldowns: { label: 'Cooldowny', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M8 5v3.200l2.200 1.300' },
+  stagger: { label: 'Stagger bossa', icon: 'M2 9.500h12v3H2ZM2 9.500h7v3H2ZM9.500 2.500 7 6h3L7.500 8.500' },
   summary: { label: 'Podsumowanie', icon: 'M3 2.500h10v11H3ZM5.500 5.500h5M5.500 8h5M5.500 10.500h3' },
 };
 
@@ -35,12 +36,16 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-/** A quick name label under a toolbar button (the native tooltip takes a second to show). */
+/** The bar sits in the lower half of the screen: its labels and menus open above it. */
+const OpenUp = createContext(false);
+
+/** A quick name label under (or over) a toolbar button (the native tooltip takes a second to show). */
 function Tip({ text }: { text: string }) {
+  const up = useContext(OpenUp);
   return (
     <span
       role="tooltip"
-      className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 translate-y-1 rounded-[7px] bg-panel-head px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-ink opacity-0 shadow-[0_6px_18px_oklch(0.1_0.02_255/0.6)] ring-1 ring-accent/40 transition-[opacity,transform] delay-100 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+      className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 ${up ? 'bottom-full mb-2 -translate-y-1' : 'top-full mt-2 translate-y-1'} rounded-[7px] bg-panel-head px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-ink opacity-0 shadow-[0_6px_18px_oklch(0.1_0.02_255/0.6)] ring-1 ring-accent/40 transition-[opacity,transform] delay-100 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100`}
     >
       {text}
     </span>
@@ -93,6 +98,7 @@ const ICON_BURGER = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
   const api = window.overlay;
   const [open, setOpen] = useState(false);
+  const up = useContext(OpenUp);
   const panels = snap.settings.panels;
   const on = EFFECT_PANELS.filter((id) => panels[id].visible).length;
   return (
@@ -106,7 +112,7 @@ function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
         </span>
       </ToolButton>
       {open && (
-        <div data-hit="toolbar" role="menu" aria-label="Bufy i cooldowny" className="absolute top-full left-0 z-30 mt-2 w-60 rounded-[10px] bg-panel-head p-1.5 shadow-[0_10px_28px_oklch(0.1_0.02_255/0.6)] ring-1 ring-line">
+        <div data-hit="toolbar" role="menu" aria-label="Bufy i cooldowny" className={`absolute left-0 z-30 w-60 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} rounded-[10px] bg-panel-head p-1.5 shadow-[0_10px_28px_oklch(0.1_0.02_255/0.6)] ring-1 ring-line`}>
           {EFFECT_PANELS.map((id) => {
             const visible = panels[id].visible;
             return (
@@ -187,7 +193,9 @@ export function Toolbar({
   const step = (delta: number) =>
     api.updateSettings({ opacity: Math.round(Math.min(1, Math.max(0.05, settings.opacity + delta)) * 100) / 100 });
 
+  const up = pos.y > window.innerHeight / 2;
   return (
+    <OpenUp.Provider value={up}>
     <nav
       data-hit="toolbar"
       aria-label="Pasek Aion Assist"
@@ -264,5 +272,6 @@ export function Toolbar({
         <Icon d={ICON_RESET} />
       </ToolButton>
     </nav>
+    </OpenUp.Provider>
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CLASS_NAMES, type BuffView, type ClassName, type GameCatalog, type OverlaySnapshot, type PanelId } from '@shared/types';
+import { CLASS_NAMES, type BuffView, type ClassName, type GameCatalog, type OverlaySnapshot, type PanelId, type StaggerView } from '@shared/types';
 import { ClassIcon } from './ClassIcon';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './effects';
-import { AlertsFloater, BossFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
+import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
 import { GameIcon } from './GameIcon';
 import { PreviewContext } from './Panel';
 
@@ -246,7 +246,7 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
     meter: {
       ...snap.meter,
       active: true,
-      focus: snap.meter.focus ?? { id: 1, code: null, name: 'Multiverse Veltiras', partyDps: 263_400, hpCur: 8_420_000, hpMax: 22_190_000, hpPct: 0.379, ttkSec: 32, stagger: { pct: 0.62, broken: false } },
+      focus: { ...(snap.meter.focus ?? { id: 1, code: null, name: 'Multiverse Veltiras', partyDps: 263_400, hpCur: 8_420_000, hpMax: 22_190_000, hpPct: 0.379, ttkSec: 32 }), stagger: sampleStagger(now) },
     },
     effects: {
       self: snap.effects.self.length > 0 ? snap.effects.self : self,
@@ -276,6 +276,14 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
   };
 }
 
+/** A gauge that runs down over 10 s, breaks for 5 s and starts again. */
+function sampleStagger(now: number): StaggerView {
+  const t = (now % 15_000) / 1000;
+  if (t >= 10) return { pct: 0, broken: true, max: 1800, rest: 0, etaSec: null, windowMs: 5000, windowLeftMs: (15 - t) * 1000 };
+  const rest = Math.round(1800 * (1 - t / 10));
+  return { pct: rest / 1800, broken: false, max: 1800, rest, etaSec: 10 - t, windowMs: 5000, windowLeftMs: null };
+}
+
 const SAMPLE_ALERTS: Alert[] = [
   { id: 1, text: 'Boss: 30% HP', kind: 'boss', at: ago(0) },
   { id: 2, text: 'Kaamq zginął', kind: 'death', at: ago(0) },
@@ -284,7 +292,7 @@ const SAMPLE_ALERTS: Alert[] = [
 /** The windows each settings tab previews. */
 export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
-  boss: ['boss', 'summary'],
+  boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
 };
 
@@ -323,6 +331,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     partyBuffs: <PartyBuffsFloater snap={view} />,
     cooldowns: <CooldownsFloater snap={view} />,
     boss: <BossFloater snap={view} />,
+    stagger: <StaggerFloater snap={view} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -395,5 +404,6 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   cooldowns: 'Cooldowny',
   boss: 'HP bossa',
   summary: 'Podsumowanie walki',
+  stagger: 'Stagger bossa',
   alerts: 'Alerty',
 };

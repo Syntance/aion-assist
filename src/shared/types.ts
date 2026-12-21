@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -267,6 +267,7 @@ export const settingsSchema = z.object({
     boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
@@ -369,6 +370,7 @@ export const DEFAULT_SETTINGS: Settings = {
     boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
@@ -618,8 +620,22 @@ export interface FocusSnapshot {
   hpPct: number | null;
   /** Predicted seconds to kill at the group's current DPS; null when unknown. */
   ttkSec: number | null;
-  /** Stagger gauge 0..1 (rest / max) and break state; null when the game sent none. */
-  stagger: { pct: number; broken: boolean } | null;
+  /** Stagger gauge of the boss; null when the game sent none. */
+  stagger: StaggerView | null;
+}
+
+export interface StaggerView {
+  /** What is still missing, 0..1 (rest / max). */
+  pct: number;
+  broken: boolean;
+  /** Stagger points the boss needs in all, and how many are still missing. */
+  max: number;
+  rest: number;
+  /** Seconds to break it at the group's current rate; null when nobody is hitting it. */
+  etaSec: number | null;
+  /** How long the boss stays staggered, and how much of that is left while it is. */
+  windowMs: number;
+  windowLeftMs: number | null;
 }
 
 /** The game's official icon server: icons are file names there (`ICON_<icon>.png`). */
