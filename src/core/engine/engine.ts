@@ -641,6 +641,18 @@ export class Engine {
         // the record vs 2873 in game). Other players' GS comes from their official profile.
         break;
       }
+      case 'partyList': {
+        // the party finder list carries your own party before its roster comes (Abyss Logs fills its lobby from it):
+        // take your entry as the party, unless the roster already named the same people (it is the better source)
+        const me = this.selfName ?? this.opts.store.lastSelf;
+        if (!me) break;
+        const mine = ev.parties.find((p) => p.members.some((m) => m.name === me));
+        if (!mine) break;
+        const known = this.lastParty?.members.map((m) => m.name).sort().join('|');
+        if (known === mine.members.map((m) => m.name).sort().join('|')) break;
+        this.apply({ t: 'party', ...mine }, now);
+        break;
+      }
       case 'party':
         this.party = new Set(ev.members.map((m) => m.name));
         this.lastParty = ev;

@@ -14,6 +14,7 @@ export const OPCODE_NAMES = [
   'death',
   'teleport',
   'partyRoster',
+  'partyList',
   'partyLeftWorld',
   'partyLeftInstance',
   'abyssPoints',
@@ -45,6 +46,8 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   death: 0x4236,
   teleport: 0x2336,
   partyRoster: 0x0297,
+  /** The party finder list: every listed party, each laid out like a roster (yours included, before the roster itself comes). */
+  partyList: 0x0197,
   partyLeftWorld: 0x1392,
   partyLeftInstance: 0x1d97,
   abyssPoints: 0xabff,

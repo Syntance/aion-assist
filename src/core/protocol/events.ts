@@ -53,6 +53,8 @@ export type GameEvent =
   | { t: 'death'; id: number; flag: number }
   | { t: 'zone' }
   | { t: 'party'; members: RosterMember[]; title: string | null; leaderId: number | null; dungeonId?: number | null }
+  /** The party finder list: every listed party (the engine takes the one you are in). */
+  | { t: 'partyList'; parties: { members: RosterMember[]; title: string | null; leaderId: number | null; dungeonId: number | null }[] }
   | { t: 'cast'; actor: number; skill: number }
   /** `owner`: the player entity that summoned it (spirits, summons), null for an ordinary NPC. */
   | { t: 'npc'; id: number; code: number; owner?: number | null }

@@ -258,6 +258,24 @@ describe('decoders', () => {
     expect(ev.leaderId).toBe(ev.members[0].characterId);
   });
 
+  it('decodes the party finder list: every party with its title, leader and dungeon (Abyss capture 2026-12-21)', () => {
+    // header: key, title, size, dungeon, 2 bytes, leader dbid, varint (1 or 2 bytes), 2 bytes; then the members
+    const member = (w: W, slot: number, id: number, name: string, cls: number): W =>
+      w.u8(0x0c).u8(slot).u32(id).u16(0).u16(1318).name(name).u32(cls).u32(45).zeros(4);
+    const header = (w: W, title: string, leader: number, varint: string): W =>
+      w.u32(0x12bfad).name(title).u8(5).u32(600_122).hex('00 03').u32(leader).u16(0).u16(1318).hex(varint).hex('00 05');
+    const w = new W().hex('01 97 00 00');
+    member(member(header(w, 'heal pls', 237_954, '7f 01'), 1, 237_954, 'Shade', 10), 2, 234_107, 'SilentDeath', 18);
+    member(member(header(w.zeros(6), 'cleric and go', 284_192, '01'), 1, 284_192, 'Ibafai', 15), 2, 51_000, 'Fistka', 46);
+    const ev = decoder().decode(w.done());
+    expect(ev?.t).toBe('partyList');
+    if (ev?.t !== 'partyList') return;
+    expect(ev.parties.map((p) => [p.title, p.leaderId, p.dungeonId, p.members.map((m) => [m.name, m.classCode])])).toEqual([
+      ['heal pls', 237_954, 600_122, [['Shade', 10], ['SilentDeath', 18]]],
+      ['cleric and go', 284_192, 600_122, [['Ibafai', 15], ['Fistka', 46]]],
+    ]);
+  });
+
   it('counts unknown opcodes for diagnostics', () => {
     const d = decoder();
     d.decode(new W().hex('99 99 01').done());

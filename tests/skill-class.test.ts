@@ -30,13 +30,15 @@ describe('class from the skills a player uses', () => {
     expect(classFromSkill(15_210_340)).toBe('sorcerer');
     expect(classFromSkill(16_140_340)).toBe('spiritmaster');
     expect(classFromSkill(100_123)).toBeNull();
-    expect(classFromSkill(19_010_000)).toBe('brawler'); // season 2, assumed prefix
+    expect(classFromSkill(19_010_000)).toBe('brawler'); // 19010000 Flurry on the official site
   });
 
-  it('knows the Brawler of season 2 (codes 37-40, assumed to follow the Chanter)', () => {
-    expect(classFromCode(37)).toBe('brawler');
-    expect(classFromCode(40)).toBe('brawler');
-    expect(classFromCode(41)).toBeNull();
+  it('knows the Brawler of season 2 (codes 45-48, as the official site lists Lazfist: 46)', () => {
+    expect(classFromCode(45)).toBe('brawler');
+    expect(classFromCode(48)).toBe('brawler');
+    expect(classFromCode(37)).toBeNull();
+    expect(classFromCode(44)).toBeNull();
+    expect(classFromCode(49)).toBeNull();
   });
 
   it('corrects a wrong record after three different skills of one class', () => {

@@ -252,6 +252,22 @@ describe('lobby', () => {
     engine.apply({ t: 'partyLeft' }, T0 + 1000);
     expect(engine.lobbySnapshot()).toBeNull();
   });
+
+  it('fills the lobby from the party finder list, taking the party you are in', () => {
+    const { engine } = setup();
+    const other = { title: 'tank ez', leaderId: 9001, dungeonId: 600122, members: [member('Stranger', 9001, 1, false)] };
+    const mine = { title: 'heal pls', leaderId: 7002, dungeonId: 600122, members: [member('Ken', 7002, 1, false), member('SilentDeath', 7001, 2, true)] };
+    engine.apply({ t: 'partyList', parties: [other, mine] }, T0);
+    const lobby = engine.lobbySnapshot();
+    expect(lobby?.title).toBe('heal pls');
+    expect(lobby?.members.map((m) => [m.card.name, m.leader, m.isSelf])).toEqual([
+      ['Ken', true, false],
+      ['SilentDeath', false, true],
+    ]);
+    // a list without you changes nothing
+    engine.apply({ t: 'partyList', parties: [other] }, T0 + 500);
+    expect(engine.lobbySnapshot()?.title).toBe('heal pls');
+  });
 });
 
 describe('restart in the middle of a run', () => {

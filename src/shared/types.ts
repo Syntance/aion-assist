@@ -19,10 +19,13 @@ export type Faction = 'elyos' | 'asmodian';
 /**
  * Class code as sent in identity / roster packets. Assumed to share the official
  * site's `pcId` numbering (5-8 Gladiator ... 33-36 Chanter); unknown codes yield null.
- * Brawler (season 2, 2026-12-16) is assumed to come next, 37-40: check a Brawler's pcId on the official site once it is out.
+ * Brawler (season 2) is 45-48, not the next free 37-40: the official site lists Lazfist (pcId 46) as "Brawler" (2026-12-21),
+ * and the party finder list carries 45-48 only for players with fist names. 37-44 are unused.
  */
 export function classFromCode(code: number | null | undefined): ClassName | null {
-  if (code == null || code < 5 || code > 40) return null;
+  if (code == null) return null;
+  if (code >= 45 && code <= 48) return 'brawler';
+  if (code < 5 || code > 36) return null;
   return CLASS_NAMES[Math.floor((code - 5) / 4)] ?? null;
 }
 
@@ -36,7 +39,7 @@ const SKILL_CLASSES: Partial<Record<number, ClassName>> = {
   16: 'spiritmaster',
   17: 'cleric',
   18: 'chanter',
-  19: 'brawler', // assumed: the next free prefix (season 2)
+  19: 'brawler', // the official site's skill list of a Brawler: 19010000 Flurry, 19420000 Chain Fist (2026-12-21)
 };
 export function classFromSkill(skill: number): ClassName | null {
   return SKILL_CLASSES[Math.floor(skill / 1_000_000)] ?? null;

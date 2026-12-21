@@ -485,6 +485,68 @@ function decodePartyRoster(p: Uint8Array): GameEvent | null {
   return { t: 'party', members, title, leaderId, dungeonId };
 }
 
+/**
+ * Party finder list (0x0197): one entry per listed party, each the body of a roster:
+ * `<party key u32> <title len u8> <title> <size u8> <dungeon u32> <2 bytes> <leader dbid u64> <varint> <2 bytes> <members>`.
+ * Members are found as in the roster; the slot number starting again marks the next party. The varint in front of the
+ * members makes the header's length vary, so it is found from the leader, whose id is one of the members'.
+ * Abyss Logs fills its lobby from this list, before the roster of your own party arrives.
+ */
+function decodePartyList(p: Uint8Array): GameEvent | null {
+  type Entry = Extract<GameEvent, { t: 'partyList' }>['parties'][number];
+  const found: { first: number; members: RosterMember[] }[] = [];
+  let current: { first: number; members: RosterMember[] } | null = null;
+  let lastSlot = -1;
+  let i = 2;
+  while (i + 20 <= p.length && found.length < 400) {
+    const member = readRosterMember(p, i, lastSlot) ?? readRosterMember(p, i, -1);
+    if (!member) {
+      i++;
+      continue;
+    }
+    if (!current || member.slot <= lastSlot) {
+      current = { first: i, members: [] };
+      found.push(current);
+    }
+    current.members.push(member.info);
+    lastSlot = member.slot;
+    i = member.end;
+  }
+  const parties: Entry[] = found.map(({ first, members }) => ({ members, ...partyListHeader(p, first, members) }));
+  return parties.length > 0 ? { t: 'partyList', parties } : null;
+}
+
+/** Title, leader and dungeon of a party finder entry, read backwards from its leader's dbid in front of the first member. */
+function partyListHeader(
+  p: Uint8Array,
+  first: number,
+  members: RosterMember[],
+): { title: string | null; leaderId: number | null; dungeonId: number | null } {
+  const none = { title: null, leaderId: null, dungeonId: null };
+  let at = -1;
+  for (let k = first - 11; k >= first - 14 && k >= 9; k--) {
+    const id = peekU32(p, k);
+    if (peekU16(p, k + 4) === 0 && members.some((m) => m.characterId === id)) {
+      at = k;
+      break;
+    }
+  }
+  if (at < 0) return none;
+  const dungeon = peekU32(p, at - 6);
+  const titleEnd = at - 7;
+  let title: string | null = null;
+  for (let len = 0; len <= 40 && titleEnd - len - 1 >= 2; len++) {
+    if (p[titleEnd - len - 1] !== len) continue;
+    try {
+      title = new TextDecoder('utf-8', { fatal: true }).decode(p.subarray(titleEnd - len, titleEnd)) || null;
+    } catch {
+      continue;
+    }
+    break;
+  }
+  return { title, leaderId: peekU32(p, at), dungeonId: dungeon > 0 && dungeon < 10_000_000 ? dungeon : null };
+}
+
 function readRosterMember(
   p: Uint8Array,
   i: number,
@@ -571,6 +633,7 @@ export class PacketDecoder {
     this.table.set(opcodes.ticketUpdate, (p) => decodeOdyle(p, false));
     this.table.set(opcodes.teleport, decodeTeleport);
     this.table.set(opcodes.partyRoster, decodePartyRoster);
+    this.table.set(opcodes.partyList, decodePartyList);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.partyLeftInstance, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.abyssPoints, decodeAbyssPoints);
