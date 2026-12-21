@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { PlayerDetail } from '@shared/types';
 import { clock, compact, grouped, percent } from '../format';
 import { ClassIcon } from './ClassIcon';
+import { GameIcon } from './GameIcon';
 
 interface Props {
   name: string;
@@ -114,7 +115,10 @@ export function DetailWindow({ name, source, onClose }: Props) {
                 <tr key={sk.skill} className="border-t border-line/60">
                   <td className="relative px-3 py-1">
                     <span className="absolute inset-y-0 left-0 bg-accent/10" style={{ width: `${Math.round(sk.pct * 100)}%` }} aria-hidden="true" />
-                    <span className="relative font-semibold">{sk.name ?? `Umiejętność #${sk.skill}`}</span>
+                    <span className="relative flex items-center gap-1.5 font-semibold">
+                      <GameIcon icon={sk.icon} name={sk.name} id={sk.skill} size={18} className="rounded-[4px] bg-row text-ink-mute" />
+                      {sk.name ?? `Umiejętność #${sk.skill}`}
+                    </span>
                   </td>
                   <td className="px-2 py-1 text-right font-semibold">{compact(sk.damage)}</td>
                   <td className="px-2 py-1 text-right text-ink-dim">{percent(sk.pct)}</td>

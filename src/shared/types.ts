@@ -512,6 +512,7 @@ export interface PlayerDetail {
   skills: {
     skill: number;
     name: string | null;
+    icon: string | null;
     damage: number;
     pct: number;
     casts: number;
@@ -608,12 +609,19 @@ export interface FocusSnapshot {
 }
 
 /** All in ms, null when there is no recent estimate. */
+/** The game's official icon server: icons are file names there (`ICON_<icon>.png`). */
+export const ICON_BASE = 'https://assets.playnccdn.com/static-aion2-gamedata/resources/';
+export const iconUrl = (icon: string | null | undefined): string | null => (icon ? `${ICON_BASE}ICON_${icon}.png` : null);
+
 export interface BuffView {
   /** Effect id as the game sends it (names can be given to it like to skills). */
   id: number;
   /** The skill the effect comes from (base id), or null for food, potions and other non-skill effects. */
   skill: number | null;
   name: string | null;
+  icon: string | null;
+  /** buff / debuff / passive, when the game data knows it. */
+  kind: 'buff' | 'debuff' | 'passive' | null;
   /** null = no end (passive, stance). */
   leftMs: number | null;
   durationMs: number | null;
@@ -626,6 +634,7 @@ export interface BuffView {
 export interface CooldownView {
   skill: number;
   name: string | null;
+  icon: string | null;
   leftMs: number;
   totalMs: number;
 }
@@ -637,7 +646,7 @@ export interface EffectsSnapshot {
   target: BuffView[];
   cooldowns: CooldownView[];
   /** Your skills with a learned cooldown (the settings pick which to track). */
-  known: { skill: number; name: string | null; cooldownMs: number }[];
+  known: { skill: number; name: string | null; icon: string | null; cooldownMs: number }[];
 }
 
 export interface PingSnapshot {

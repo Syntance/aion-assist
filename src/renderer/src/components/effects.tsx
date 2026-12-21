@@ -1,4 +1,5 @@
 import type { BuffView, ClassName, CooldownView, EffectsUiSettings, OverlaySnapshot, PanelId } from '@shared/types';
+import { GameIcon } from './GameIcon';
 import { Panel } from './Panel';
 
 /** Buff bars (yours, the party's, the boss's) and the cooldown panel: tiles with a clock wipe and the time left. */
@@ -10,15 +11,10 @@ const secText = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(Math.ceil(s % 60) % 60).padStart(2, '0')}`;
 };
 
-/** Two letters for the tile (no icons: the game data with them is not read). */
-const initials = (name: string | null, id: number): string => {
-  if (!name) return String(id).slice(-3);
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean);
-  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2)).toUpperCase();
-};
-
-function Tile({ label, title, fraction, timeMs, warnSec, size, mine, stacks, showTime, showName, name, done }: {
-  label: string;
+function Tile({ id, icon, debuff, title, fraction, timeMs, warnSec, size, mine, stacks, showTime, showName, name, done }: {
+  id: number;
+  icon: string | null;
+  debuff?: boolean;
   title: string;
   /** 0..1 of the time left; null = no end. */
   fraction: number | null;
@@ -37,10 +33,10 @@ function Tile({ label, title, fraction, timeMs, warnSec, size, mine, stacks, sho
   return (
     <li className="flex flex-col items-center gap-0.5" title={title} style={{ width: size }}>
       <span
-        className={`relative grid place-items-center overflow-hidden rounded-[7px] font-bold ring-1 ${mine ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-row text-ink ring-line'} ${done ? 'ring-2 ring-good' : ''}`}
-        style={{ width: size, height: size, fontSize: Math.round(size * 0.34) }}
+        className={`relative grid place-items-center overflow-hidden rounded-[7px] ring-1 ${debuff ? 'ring-bad/70' : mine ? 'ring-accent/70' : 'ring-line'} ${mine ? 'bg-accent/25 text-accent' : 'bg-row text-ink'} ${done ? 'ring-2 ring-good' : ''}`}
+        style={{ width: size, height: size }}
       >
-        {label}
+        <GameIcon icon={icon} name={name} id={id} size={size} />
         {wipe > 0 && (
           <span className="absolute inset-0" style={{ background: `conic-gradient(rgb(0 0 0 / 0.55) ${wipe * 360}deg, transparent 0)` }} aria-hidden="true" />
         )}
@@ -74,7 +70,9 @@ function BuffRow({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings }) 
       {buffs.map((b) => (
         <Tile
           key={b.id}
-          label={initials(b.name, b.id)}
+          id={b.id}
+          icon={b.icon}
+          debuff={b.kind === 'debuff'}
           title={`${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''}`}
           fraction={b.leftMs !== null && b.durationMs ? b.leftMs / b.durationMs : null}
           timeMs={b.leftMs}
@@ -154,7 +152,7 @@ export function cooldownList(snap: OverlaySnapshot): { cd: CooldownView; ready: 
     const busy = new Set(running.map((c) => c.skill));
     for (const k of snap.effects.known) {
       if (busy.has(k.skill) || !keep(k.skill) || k.cooldownMs < cfg.minCooldownSec * 1000 || cfg.hidden.includes(k.skill)) continue;
-      out.push({ cd: { skill: k.skill, name: k.name, leftMs: 0, totalMs: k.cooldownMs }, ready: true });
+      out.push({ cd: { skill: k.skill, name: k.name, icon: k.icon, leftMs: 0, totalMs: k.cooldownMs }, ready: true });
     }
   }
   return out;
@@ -175,7 +173,8 @@ export function CooldownsFloater({ snap }: { snap: OverlaySnapshot }) {
             {list.map(({ cd, ready }) => (
               <Tile
                 key={cd.skill}
-                label={initials(cd.name, cd.skill)}
+                id={cd.skill}
+                icon={cd.icon}
                 title={`${cd.name ?? `Umiejętność #${cd.skill}`} · cooldown ${secText(cd.totalMs)} s`}
                 fraction={ready ? null : cd.leftMs / cd.totalMs}
                 timeMs={ready ? null : cd.leftMs}

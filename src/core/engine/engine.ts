@@ -305,6 +305,7 @@ export function buildDetail(row: EncounterRow, durationMs: number, title: string
       .map((sk) => ({
         skill: sk.skill,
         name: null,
+      icon: null,
         damage: sk.damage,
         pct: row.damage > 0 ? sk.damage / row.damage : 0,
         casts: sk.casts,
@@ -1619,7 +1620,7 @@ export class Engine {
           continue;
         }
         const left = b.durationMs === null ? null : Math.max(0, b.durationMs - (now - b.start));
-        out.set(b.id, { id: b.id, skill: buffSkill(b.id), name: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
+        out.set(b.id, { id: b.id, skill: buffSkill(b.id), name: null, icon: null, kind: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
       }
       return [...out.values()];
     };
@@ -1632,8 +1633,8 @@ export class Engine {
       self: this.selfId !== null ? view(this.selfId) : [],
       party,
       target: this.focus ? view(this.focus.id) : [],
-      cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null })),
-      known: this.effects.known().map((k) => ({ ...k, name: null })),
+      cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null, icon: null })),
+      known: this.effects.known().map((k) => ({ ...k, name: null, icon: null })),
     };
   }
 

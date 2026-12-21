@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { effectInfo, skillInfo } from './gameData';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, Menu, nativeImage, screen, Tray, utilityProcess } from 'electron';
@@ -150,16 +151,25 @@ function main(): void {
   /** A name you typed wins over the catalog's. */
   const npcName = (code: number): string | null => names.get().npcs[String(code)] ?? catalog.npc(code)?.name ?? null;
 
-  /** Buff and cooldown names: one you gave the effect id, else the skill it comes from. */
+  /** A skill's name (one you gave it, else the official site's, else the game data's) and icon. */
+  const skillView = (skill: number): { name: string | null; icon: string | null } => {
+    const info = skillInfo(skill);
+    return { name: names.get().skills[String(skill)] ?? info.name, icon: info.icon };
+  };
+  /** Buff and cooldown names and icons: a name you gave the effect id wins, else the game data, else the skill it comes from. */
   const withEffectNames = (e: EffectsSnapshot): EffectsSnapshot => {
     const skills = names.get().skills;
-    const buff = (b: BuffView): BuffView => ({ ...b, name: skills[String(b.id)] ?? (b.skill !== null ? (skills[String(b.skill)] ?? null) : null) });
+    const buff = (b: BuffView): BuffView => {
+      const info = effectInfo(b.id, b.skill);
+      const own = skills[String(b.id)] ?? (b.skill !== null ? skills[String(b.skill)] : undefined);
+      return { ...b, name: skills[String(b.id)] ?? info.name ?? own ?? null, icon: info.icon, kind: info.kind };
+    };
     return {
       self: e.self.map(buff),
       party: e.party.map((p) => ({ ...p, buffs: p.buffs.map(buff) })),
       target: e.target.map(buff),
-      cooldowns: e.cooldowns.map((c) => ({ ...c, name: skills[String(c.skill)] ?? null })),
-      known: e.known.map((k) => ({ ...k, name: skills[String(k.skill)] ?? null })),
+      cooldowns: e.cooldowns.map((c) => ({ ...c, ...skillView(c.skill) })),
+      known: e.known.map((k) => ({ ...k, ...skillView(k.skill) })),
     };
   };
   const knownDungeon = (mapId: number): boolean | null => (catalog.size === 0 ? null : catalog.dungeon(mapId) !== null);
@@ -631,7 +641,7 @@ function main(): void {
   // --- history, detail and names (request / response) ------------------------------
   const resolveSkills = (detail: PlayerDetail): PlayerDetail => ({
     ...detail,
-    skills: detail.skills.map((sk) => ({ ...sk, name: names.get().skills[String(sk.skill)] ?? null })),
+    skills: detail.skills.map((sk) => ({ ...sk, ...skillView(sk.skill) })),
   });
   const wantSkillNames = (detail: PlayerDetail): void => {
     if (!settings().armoryLookup || demoMode) return;
