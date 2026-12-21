@@ -1,3 +1,4 @@
+import { SKILL_CLASS, type ClassName, type GameCatalog } from '@shared/types';
 import data from './data/effects.json';
 
 /**
@@ -17,25 +18,77 @@ export interface GameInfo {
   kind: 'buff' | 'debuff' | 'passive' | null;
 }
 
-const KIND: Record<string, GameInfo['kind']> = { b: 'buff', d: 'debuff', p: 'passive' };
+const KIND: Record<string, 'buff' | 'debuff' | 'passive'> = { b: 'buff', d: 'debuff', p: 'passive' };
 const NONE: GameInfo = { name: null, icon: null, kind: null };
+const skillBase = (skill: number): number => Math.floor(skill / 10_000) * 10_000;
 
 /** A skill by any of its variant ids (the packets add a level/variant in the last four digits). */
 export function skillInfo(skill: number): GameInfo {
-  const hit = skills[String(Math.floor(skill / 10_000) * 10_000)];
+  const hit = skills[String(skillBase(skill))];
   return hit ? { name: hit[0] || null, icon: hit[1] || null, kind: null } : NONE;
 }
 
-/** An effect: its own entry, else a shorter id of the same family, else the skill it comes from. */
-export function effectInfo(id: number, skill: number | null): GameInfo {
+/** The game-data key an effect id belongs to: its own id, or a shorter id of the same family. */
+function dataKey(id: number): number | null {
   for (const key of [id, Math.floor(id / 100), Math.floor(id / 1000)]) {
-    const hit = effects[String(key)];
-    if (hit) {
-      const fromSkill = !hit[2] && skill !== null ? skillInfo(skill).icon : null;
-      return { name: hit[0] || null, icon: hit[2] || fromSkill, kind: KIND[hit[1]] ?? null };
-    }
+    if (effects[String(key)]) return key;
     if (key < 1000) break;
   }
+  return null;
+}
+
+/** The skill an effect entry comes from (by the shape of its id, or the game's own table), or null. */
+function skillOfKey(key: number): number | null {
+  const owner = owners[String(key)];
+  if (owner) return skillBase(owner);
+  const digits = String(key).length;
+  if (digits === 7) return Math.floor(key / 1000) * 10_000;
+  if (digits === 9) return Math.floor(key / 100_000) * 10_000;
+  if (digits === 10) return Math.floor(key / 1_000_000) * 10_000;
+  return null;
+}
+const classOf = (skill: number | null): ClassName | null => (skill === null ? null : (SKILL_CLASS[String(skill).slice(0, 2)] ?? null));
+
+/** Entries with the same name, kind and class are one effect at different levels: they share the smallest key. */
+const rep = new Map<number, number>();
+let catalog: GameCatalog | null = null;
+function build(): GameCatalog {
+  if (catalog) return catalog;
+  const first = new Map<string, number>();
+  const list: GameCatalog['effects'] = [];
+  for (const k of Object.keys(effects).map(Number).sort((a, b) => a - b)) {
+    const [name, kind, icon] = effects[String(k)];
+    const cls = classOf(skillOfKey(k));
+    const group = `${cls}|${kind}|${name}`;
+    const seen = first.get(group);
+    if (seen !== undefined) {
+      rep.set(k, seen);
+      continue;
+    }
+    first.set(group, k);
+    rep.set(k, k);
+    if (name) list.push({ key: k, name, icon: icon || null, kind: KIND[kind] ?? 'buff', cls });
+  }
+  const skillList: GameCatalog['skills'] = [];
+  for (const [k, [name, icon]] of Object.entries(skills)) {
+    const cls = classOf(Number(k));
+    if (cls && name) skillList.push({ skill: Number(k), name, icon: icon || null, cls, passive: /Passive/i.test(icon) });
+  }
+  catalog = { skills: skillList.sort((a, b) => Number(a.passive) - Number(b.passive) || a.name.localeCompare(b.name)), effects: list.sort((a, b) => a.name.localeCompare(b.name)) };
+  return catalog;
+}
+
+export const gameCatalog = (): GameCatalog => build();
+
+/** An effect: its own entry, else a shorter id of the same family, else the skill it comes from. `key` = what the settings lists hold. */
+export function effectInfo(id: number, skill: number | null): GameInfo & { key: number } {
+  build();
+  const k = dataKey(id);
+  if (k !== null) {
+    const [name, kind, icon] = effects[String(k)];
+    const fromSkill = !icon && skill !== null ? skillInfo(skill).icon : null;
+    return { name: name || null, icon: icon || fromSkill, kind: KIND[kind] ?? null, key: rep.get(k) ?? k };
+  }
   const owner = owners[String(id)] ?? skill;
-  return owner ? skillInfo(owner) : NONE;
+  return { ...(owner ? skillInfo(owner) : NONE), key: owner ? skillBase(owner) : id };
 }

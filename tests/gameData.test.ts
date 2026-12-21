@@ -20,7 +20,20 @@ describe('game data: names and icons of skills and effects', () => {
   });
 
   it('gives nothing for unknown ids', () => {
-    expect(effectInfo(7, null)).toEqual({ name: null, icon: null, kind: null });
+    expect(effectInfo(7, null)).toEqual({ name: null, icon: null, kind: null, key: 7 });
     expect(skillInfo(99_990_000).name).toBeNull();
+  });
+});
+
+describe('game catalog for the pickers', () => {
+  it('lists every class skill with a name and groups effect levels under one key', async () => {
+    const { gameCatalog } = await import('../src/main/gameData');
+    const cat = gameCatalog();
+    const sorc = cat.skills.filter((s) => s.cls === 'sorcerer');
+    expect(sorc.length).toBeGreaterThan(25);
+    expect(sorc.find((s) => s.skill === 15_280_000)).toMatchObject({ name: 'Bittercold Wind', icon: 'SO_SKILL_025' });
+    expect(cat.skills.some((s) => s.cls === 'brawler')).toBe(true);
+    // two levels of the same effect share the key the settings store
+    expect(effectInfo(152_800_011, buffSkill(152_800_011)).key).toBe(effectInfo(152_800_012, buffSkill(152_800_012)).key);
   });
 });

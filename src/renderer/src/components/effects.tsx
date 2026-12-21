@@ -1,8 +1,12 @@
-import type { BuffView, ClassName, CooldownView, EffectsUiSettings, OverlaySnapshot, PanelId } from '@shared/types';
+import { useContext } from 'react';
+import type { BuffView, ClassName, CooldownView, EffectsUiSettings, OverlaySnapshot } from '@shared/types';
 import { GameIcon } from './GameIcon';
-import { Panel } from './Panel';
+import { Panel, PreviewContext } from './Panel';
 
-/** Buff bars (yours, the party's, the boss's) and the cooldown panel: tiles with a clock wipe and the time left. */
+/**
+ * Buff bars (yours, the party's, the boss's) and the cooldown panel. Drawn bare on the game: icons with the time left,
+ * no window around them (the frame shows only in layout-edit mode so they can be moved).
+ */
 
 const secText = (ms: number): string => {
   const s = ms / 1000;
@@ -11,129 +15,207 @@ const secText = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(Math.ceil(s % 60) % 60).padStart(2, '0')}`;
 };
 
-function Tile({ id, icon, debuff, title, fraction, timeMs, warnSec, size, mine, stacks, showTime, showName, name, done }: {
+const titleOf = (b: BuffView): string =>
+  `${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`;
+
+/** One icon with a clock wipe over it, the stack count and the time under it. */
+function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready }: {
   id: number;
   icon: string | null;
-  debuff?: boolean;
+  name: string | null;
   title: string;
   /** 0..1 of the time left; null = no end. */
   fraction: number | null;
   timeMs: number | null;
   warnSec: number;
   size: number;
-  mine: boolean;
   stacks: number;
   showTime: boolean;
   showName: boolean;
-  name: string | null;
-  done?: boolean;
+  debuff?: boolean;
+  ready?: boolean;
 }) {
   const warn = timeMs !== null && timeMs <= warnSec * 1000;
   const wipe = fraction === null ? 0 : 1 - Math.min(1, Math.max(0, fraction));
   return (
     <li className="flex flex-col items-center gap-0.5" title={title} style={{ width: size }}>
       <span
-        className={`relative grid place-items-center overflow-hidden rounded-[7px] ring-1 ${debuff ? 'ring-bad/70' : mine ? 'ring-accent/70' : 'ring-line'} ${mine ? 'bg-accent/25 text-accent' : 'bg-row text-ink'} ${done ? 'ring-2 ring-good' : ''}`}
+        className={`on-game-icon relative block overflow-hidden rounded-[5px] bg-panel-head/70 text-ink ${debuff ? 'outline outline-1 outline-bad/80' : ''} ${ready ? 'outline outline-2 outline-good' : ''}`}
         style={{ width: size, height: size }}
       >
         <GameIcon icon={icon} name={name} id={id} size={size} />
-        {wipe > 0 && (
-          <span className="absolute inset-0" style={{ background: `conic-gradient(rgb(0 0 0 / 0.55) ${wipe * 360}deg, transparent 0)` }} aria-hidden="true" />
-        )}
-        {stacks > 1 && <span className="num absolute right-0.5 bottom-0 text-[10px] text-ink">{stacks}</span>}
+        {wipe > 0 && <span className="absolute inset-0" style={{ background: `conic-gradient(rgb(0 0 0 / 0.6) ${wipe * 360}deg, transparent 0)` }} aria-hidden="true" />}
+        {stacks > 1 && <span className="on-game num absolute right-0.5 bottom-0 text-[10px] font-bold text-ink">{stacks}</span>}
       </span>
-      {showTime && timeMs !== null && <span className={`num text-[11px] leading-none font-semibold ${warn ? 'text-bad' : 'text-ink'}`}>{secText(timeMs)}</span>}
-      {showName && name && <span className="w-full truncate text-center text-[9px] leading-none text-ink-mute">{name}</span>}
+      {showTime && timeMs !== null && <span className={`on-game num text-[11px] leading-none font-bold ${warn ? 'text-bad' : 'text-ink'}`}>{secText(timeMs)}</span>}
+      {showName && name && <span className="on-game w-full truncate text-center text-[9px] leading-none font-semibold text-ink">{name}</span>}
     </li>
   );
 }
 
-/** Filters and orders the effects as the settings say. */
-export function arrangeBuffs(list: BuffView[], cfg: EffectsUiSettings, onlyMine: boolean): BuffView[] {
-  const hidden = new Set(cfg.hidden);
-  const pinned = new Set(cfg.pinned);
-  const kept = list.filter((b) => !hidden.has(b.id) && (cfg.showPermanent || b.leftMs !== null || pinned.has(b.id)) && (!onlyMine || b.mine));
+const inList = (list: number[], b: BuffView): boolean => list.includes(b.key) || list.includes(b.id);
+
+/** Filters and orders the effects as the settings say. `tracked` empty = every effect. */
+export function arrangeBuffs(list: BuffView[], cfg: EffectsUiSettings, onlyMine: boolean, tracked: number[] = []): BuffView[] {
+  const kept = list.filter(
+    (b) =>
+      !inList(cfg.hidden, b) &&
+      (tracked.length === 0 || inList(tracked, b) || inList(cfg.pinned, b)) &&
+      (cfg.showScrolls || b.skill !== null || b.kind === 'debuff') &&
+      (cfg.showPermanent || b.leftMs !== null || inList(cfg.pinned, b)) &&
+      (!onlyMine || b.mine),
+  );
   const order = (a: BuffView, b: BuffView): number => {
     if (cfg.sort === 'name') return (a.name ?? '').localeCompare(b.name ?? '');
     if (cfg.sort === 'left') return (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity);
     return 0; // newest: as the engine sends them
   };
-  const first = kept.filter((b) => pinned.has(b.id)).sort(order);
-  const rest = kept.filter((b) => !pinned.has(b.id)).sort(order);
+  const first = kept.filter((b) => inList(cfg.pinned, b)).sort(order);
+  const rest = kept.filter((b) => !inList(cfg.pinned, b)).sort(order);
   const limit = cfg.maxShown === 0 ? Infinity : Math.max(cfg.maxShown, first.length);
   return [...first, ...rest].slice(0, limit);
 }
 
-function BuffRow({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings }) {
+function IconRow({ buffs, cfg, size }: { buffs: BuffView[]; cfg: EffectsUiSettings; size?: number }) {
   return (
     <ul className={`m-0 flex list-none gap-1.5 p-0 ${cfg.layout === 'column' ? 'flex-col' : 'flex-wrap'}`}>
       {buffs.map((b) => (
-        <Tile
+        <IconTile
           key={b.id}
           id={b.id}
           icon={b.icon}
-          debuff={b.kind === 'debuff'}
-          title={`${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''}`}
+          name={b.name}
+          title={titleOf(b)}
           fraction={b.leftMs !== null && b.durationMs ? b.leftMs / b.durationMs : null}
           timeMs={b.leftMs}
           warnSec={cfg.warnSec}
-          size={cfg.iconSize}
-          mine={b.mine}
+          size={size ?? cfg.iconSize}
           stacks={b.stacks}
           showTime={cfg.showTime}
           showName={cfg.showNames}
-          name={b.name}
+          debuff={b.kind === 'debuff'}
         />
       ))}
     </ul>
   );
 }
 
-function useShown(snap: OverlaySnapshot, hasContent: boolean): { show: boolean; editMode: boolean } {
-  const editMode = snap.editMode || snap.altMode;
-  const cfg = snap.settings.effectsUi;
-  const show = hasContent && (!cfg.onlyInCombat || snap.meter.active || snap.pvp.active);
-  return { show: show || editMode, editMode };
+const warnClass = (b: BuffView, cfg: EffectsUiSettings, calm: string): string => ((b.leftMs ?? Infinity) <= cfg.warnSec * 1000 ? 'text-bad' : calm);
+
+/** NotMeter-like list: the soonest-ending buff large on top, the others as icon + name + time with a thin bar, untimed ones last. */
+function BuffList({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings }) {
+  const timed = buffs.filter((b) => b.leftMs !== null);
+  const untimed = buffs.filter((b) => b.leftMs === null);
+  const [lead, ...rest] = timed;
+  const big = Math.round(cfg.iconSize * 1.15);
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      {lead && (
+        <div className="flex items-center gap-2" title={titleOf(lead)}>
+          <span className="on-game-icon relative block overflow-hidden rounded-[6px] ring-1 ring-accent/60" style={{ width: big, height: big }}>
+            <GameIcon icon={lead.icon} name={lead.name} id={lead.id} size={big} />
+            {lead.stacks > 1 && <span className="on-game num absolute right-0.5 bottom-0 text-[11px] font-bold text-ink">{lead.stacks}</span>}
+          </span>
+          <span className="flex flex-col">
+            <span className="on-game text-[15px] leading-tight font-bold text-[oklch(0.86_0.12_85)]">{lead.name ?? `Efekt #${lead.id}`}</span>
+            <span className={`on-game num text-[14px] leading-tight font-bold ${warnClass(lead, cfg, 'text-ink')}`}>{secText(lead.leftMs ?? 0)}s</span>
+          </span>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-1 p-0">
+          {rest.map((b) => {
+            const frac = b.durationMs ? Math.min(1, (b.leftMs ?? 0) / b.durationMs) : 1;
+            return (
+              <li key={b.id} className="flex min-w-0 flex-col gap-0.5" title={titleOf(b)}>
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className="on-game-icon block shrink-0 overflow-hidden rounded-[3px]">
+                    <GameIcon icon={b.icon} name={b.name} id={b.id} size={16} />
+                  </span>
+                  <span className="on-game min-w-0 truncate text-[11px] font-bold text-ink">{b.name ?? `#${b.id}`}</span>
+                  <span className={`on-game num ml-auto shrink-0 text-[11px] font-bold ${warnClass(b, cfg, 'text-ink-dim')}`}>{secText(b.leftMs ?? 0)}s</span>
+                </span>
+                <span className="block h-[2px] overflow-hidden rounded-full bg-black/40" aria-hidden="true">
+                  <span className="block h-full bg-accent" style={{ width: `${frac * 100}%` }} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {untimed.map((b) => (
+        <span key={b.id} className="flex items-center gap-1" title={titleOf(b)}>
+          <span className="on-game-icon block overflow-hidden rounded-[3px]">
+            <GameIcon icon={b.icon} name={b.name} id={b.id} size={16} />
+          </span>
+          <span className="on-game text-[11px] font-bold text-ink">{b.name ?? `#${b.id}`}</span>
+          <span className="on-game text-[11px] font-semibold text-good">stały</span>
+        </span>
+      ))}
+    </div>
+  );
 }
 
-function BarPanel({ snap, id, title, buffs, empty }: { snap: OverlaySnapshot; id: PanelId; title: string; buffs: BuffView[]; empty: string }) {
-  const { show, editMode } = useShown(snap, buffs.length > 0);
+function useShown(snap: OverlaySnapshot, hasContent: boolean): { show: boolean; editMode: boolean; hint: boolean } {
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
+  const cfg = snap.settings.effectsUi;
+  const show = hasContent && (!cfg.onlyInCombat || snap.meter.active || snap.pvp.active);
+  return { show: show || editMode || preview, editMode, hint: editMode || preview };
+}
+
+const Empty = ({ text, show }: { text: string; show: boolean }) => (show ? <p className="on-game m-0 text-[11px] text-ink-dim">{text}</p> : null);
+
+export function BuffsFloater({ snap }: { snap: OverlaySnapshot }) {
+  const cfg = snap.settings.effectsUi;
+  const buffs = arrangeBuffs(snap.effects.self, cfg, false, cfg.trackedBuffs);
+  const { show, editMode, hint } = useShown(snap, buffs.length > 0);
   if (!show) return null;
   return (
-    <Panel id={id} title={title} layout={snap.settings.panels[id]} editMode={editMode}>
-      <div className="p-2">{buffs.length === 0 ? <p className="m-0 text-[11px] text-ink-mute">{empty}</p> : <BuffRow buffs={buffs} cfg={snap.settings.effectsUi} />}</div>
+    <Panel id="buffs" title="Twoje bufy" layout={snap.settings.panels.buffs} editMode={editMode} bare>
+      <div className="p-1.5">
+        {buffs.length === 0 ? (
+          <Empty show={hint} text="Tu pojawią się efekty na twojej postaci." />
+        ) : cfg.buffStyle === 'list' ? (
+          <BuffList buffs={buffs} cfg={cfg} />
+        ) : (
+          <IconRow buffs={buffs} cfg={cfg} />
+        )}
+      </div>
     </Panel>
   );
 }
 
-export function BuffsFloater({ snap }: { snap: OverlaySnapshot }) {
-  const buffs = arrangeBuffs(snap.effects.self, snap.settings.effectsUi, false);
-  return <BarPanel snap={snap} id="buffs" title="Twoje bufy" buffs={buffs} empty="Tu pojawią się efekty na twojej postaci." />;
-}
-
 export function DebuffsFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.effectsUi;
-  const buffs = arrangeBuffs(snap.effects.target, cfg, cfg.onlyMine);
-  return <BarPanel snap={snap} id="debuffs" title="Debuffy na bossie" buffs={buffs} empty="Tu pojawią się efekty na bossie, którego bijesz." />;
+  const buffs = arrangeBuffs(snap.effects.target, cfg, cfg.onlyMine, cfg.trackedDebuffs);
+  const { show, editMode, hint } = useShown(snap, buffs.length > 0);
+  if (!show) return null;
+  return (
+    <Panel id="debuffs" title="Debuffy na bossie" layout={snap.settings.panels.debuffs} editMode={editMode} bare>
+      <div className="p-1.5">{buffs.length === 0 ? <Empty show={hint} text="Tu pojawią się efekty na bossie, którego bijesz." /> : <IconRow buffs={buffs} cfg={cfg} />}</div>
+    </Panel>
+  );
 }
 
-const CLASS_VAR = (c: ClassName | null): string => (c ? `var(--color-cls-${c})` : 'var(--color-ink-mute)');
+const CLASS_VAR = (c: ClassName | null): string => (c ? `var(--color-cls-${c})` : 'var(--color-ink-dim)');
 
 export function PartyBuffsFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.effectsUi;
-  const members = snap.effects.party.map((m) => ({ ...m, buffs: arrangeBuffs(m.buffs, cfg, cfg.onlyMine) }));
-  const { show, editMode } = useShown(snap, members.some((m) => m.buffs.length > 0));
+  const members = snap.effects.party.map((m) => ({ ...m, buffs: arrangeBuffs(m.buffs, cfg, cfg.onlyMine, cfg.trackedBuffs) }));
+  const { show, editMode, hint } = useShown(snap, members.some((m) => m.buffs.length > 0));
   if (!show) return null;
+  const size = Math.max(20, Math.round(cfg.iconSize * 0.75));
   return (
-    <Panel id="partyBuffs" title="Bufy drużyny" layout={snap.settings.panels.partyBuffs} editMode={editMode}>
-      <div className="flex flex-col gap-1.5 p-2">
-        {members.length === 0 && <p className="m-0 text-[11px] text-ink-mute">Tu pojawią się efekty na członkach twojej drużyny.</p>}
+    <Panel id="partyBuffs" title="Bufy drużyny" layout={snap.settings.panels.partyBuffs} editMode={editMode} bare>
+      <div className="flex flex-col gap-1.5 p-1.5">
+        {members.length === 0 && <Empty show={hint} text="Tu pojawią się efekty na członkach twojej drużyny." />}
         {members.map((m) => (
-          <div key={m.name} className="flex items-start gap-2">
-            <span className="w-20 shrink-0 truncate pt-1 text-[11px] font-semibold" style={{ color: CLASS_VAR(m.className) }}>
+          <div key={m.name} className="flex items-center gap-2">
+            <span className="on-game w-20 shrink-0 truncate text-[11px] font-bold" style={{ color: CLASS_VAR(m.className) }}>
               {m.name}
             </span>
-            {m.buffs.length > 0 ? <BuffRow buffs={m.buffs} cfg={cfg} /> : <span className="pt-1 text-[11px] text-ink-mute">—</span>}
+            {m.buffs.length > 0 ? <IconRow buffs={m.buffs} cfg={{ ...cfg, layout: 'row' }} size={size} /> : <span className="on-game text-[11px] text-ink-dim">—</span>}
           </div>
         ))}
       </div>
@@ -145,7 +227,7 @@ export function PartyBuffsFloater({ snap }: { snap: OverlaySnapshot }) {
 export function cooldownList(snap: OverlaySnapshot): { cd: CooldownView; ready: boolean }[] {
   const cfg = snap.settings.effectsUi;
   const tracked = new Set(cfg.tracked);
-  const keep = (skill: number): boolean => tracked.size === 0 || tracked.has(skill);
+  const keep = (skill: number): boolean => tracked.size === 0 || tracked.has(Math.floor(skill / 10_000) * 10_000) || tracked.has(skill);
   const running = snap.effects.cooldowns.filter((c) => keep(c.skill) && c.totalMs >= cfg.minCooldownSec * 1000 && !cfg.hidden.includes(c.skill));
   const out = running.map((cd) => ({ cd, ready: false }));
   if (cfg.showReady) {
@@ -161,31 +243,30 @@ export function cooldownList(snap: OverlaySnapshot): { cd: CooldownView; ready: 
 export function CooldownsFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.effectsUi;
   const list = cooldownList(snap);
-  const { show, editMode } = useShown(snap, list.length > 0);
+  const { show, editMode, hint } = useShown(snap, list.length > 0);
   if (!show) return null;
   return (
-    <Panel id="cooldowns" title="Cooldowny" layout={snap.settings.panels.cooldowns} editMode={editMode}>
-      <div className="p-2">
+    <Panel id="cooldowns" title="Cooldowny" layout={snap.settings.panels.cooldowns} editMode={editMode} bare>
+      <div className="p-1.5">
         {list.length === 0 ? (
-          <p className="m-0 text-[11px] text-ink-mute">Tu pojawią się twoje umiejętności na cooldownie. Długości cooldownów aplikacja uczy się z twoich użyć.</p>
+          <Empty show={hint} text="Tu pojawią się twoje umiejętności na cooldownie." />
         ) : (
           <ul className={`m-0 flex list-none gap-1.5 p-0 ${cfg.layout === 'column' ? 'flex-col' : 'flex-wrap'}`}>
             {list.map(({ cd, ready }) => (
-              <Tile
+              <IconTile
                 key={cd.skill}
                 id={cd.skill}
                 icon={cd.icon}
+                name={cd.name}
                 title={`${cd.name ?? `Umiejętność #${cd.skill}`} · cooldown ${secText(cd.totalMs)} s`}
                 fraction={ready ? null : cd.leftMs / cd.totalMs}
                 timeMs={ready ? null : cd.leftMs}
                 warnSec={cfg.warnSec}
                 size={cfg.iconSize}
-                mine
                 stacks={1}
                 showTime={cfg.showTime}
                 showName={cfg.showNames}
-                name={cd.name}
-                done={ready}
+                ready={ready}
               />
             ))}
           </ul>

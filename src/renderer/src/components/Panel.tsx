@@ -4,6 +4,9 @@ import type { PanelId, PanelLayout } from '@shared/types';
 /** What the overlay shows right now: `visible` follows the cursor auto-hide, `shown` only the game being in front. */
 export const ViewContext = createContext({ visible: true, shown: true, opacity: 1 });
 
+/** Inside the settings' live preview: windows are drawn in place (no screen position, no dragging, no click areas). */
+export const PreviewContext = createContext(false);
+
 const ICON_PIN = 'M6 2h4l-.8 4 2.8 2.8H4L6.8 6ZM8 8.8V14';
 
 interface Props {
@@ -17,6 +20,8 @@ interface Props {
   sub?: ReactNode;
   /** Replaces the visible title (the title stays as the accessible name), e.g. a mode switch. */
   heading?: ReactNode;
+  /** Just the content on screen (no background, frame or title bar; clicks go through to the game); the frame comes back in layout-edit mode. */
+  bare?: boolean;
   children: ReactNode;
 }
 
@@ -25,17 +30,18 @@ type Drag = { kind: 'move' | 'resize' | 'height' | 'scale'; startX: number; star
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** A movable / resizable overlay panel. Dragging only works in edit mode. */
-export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, children }: Props) {
+export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, bare = false, children }: Props) {
   const [draft, setDraft] = useState<PanelLayout | null>(null);
   const drag = useRef<Drag | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const shown = draft ?? layout;
   const view = useContext(ViewContext);
-  const on = layout.pinned ? view.shown : view.visible;
+  const preview = useContext(PreviewContext);
+  const on = preview || (layout.pinned ? view.shown : view.visible);
 
   const begin = (kind: Drag['kind']) => (e: PointerEvent<HTMLElement>) => {
     // The header always drags the window; the size handles only exist in layout-edit mode.
-    if (kind !== 'move' && !editMode) return;
+    if (preview || (kind !== 'move' && !editMode)) return;
     if (!on || e.button !== 0) return;
     // buttons, inputs and links inside the header keep their own clicks
     if (e.target instanceof Element && e.target.closest('button, input, select, a, [data-nodrag]')) return;
@@ -84,19 +90,33 @@ export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, 
     if (!editMode) endRef.current();
   }, [editMode]);
 
-  if (!layout.visible) return null;
+  if (!layout.visible && !preview) return null;
+  const alpha = layout.opacity === null ? {} : { '--bg-alpha': String(layout.opacity) };
+  const plain = bare && !editMode;
 
   return (
     <section
-      data-hit={layout.pinned ? 'panel-pinned' : 'panel'}
+      data-hit={preview || plain ? undefined : layout.pinned ? 'panel-pinned' : 'panel'}
+      data-alpha={layout.opacity === null ? undefined : ''}
       aria-label={title}
       ref={sectionRef}
       aria-hidden={!on}
-      className={`absolute flex flex-col overflow-hidden rounded-[12px] bg-panel shadow-[0_8px_28px_oklch(0.1_0.02_255/0.55)] ring-1 ${
-        editMode ? 'ring-accent/80' : 'ring-line'
+      className={`${preview ? 'relative' : 'absolute'} flex flex-col ${
+        plain ? '' : `overflow-hidden rounded-[12px] bg-panel shadow-[0_8px_28px_oklch(0.1_0.02_255/0.55)] ring-1 ${editMode ? 'ring-accent/80' : 'ring-line'}`
       }`}
-      style={{ transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale})`, transformOrigin: '0 0', width: shown.w, height: shown.h ?? undefined, opacity: on ? 1 : 0, pointerEvents: on ? undefined : 'none' }}
+      style={{
+        ...alpha,
+        transform: preview ? undefined : `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale})`,
+        transformOrigin: '0 0',
+        width: shown.w,
+        height: preview ? undefined : (shown.h ?? undefined),
+        opacity: on ? 1 : 0,
+        pointerEvents: on ? undefined : 'none',
+      }}
     >
+      {plain ? (
+        <h2 className="sr-only">{title}</h2>
+      ) : (
       <header
         className={`flex h-[34px] shrink-0 items-center gap-2 border-b border-line/50 bg-panel-head px-3 cursor-grab touch-none active:cursor-grabbing`}
         onPointerDown={begin('move')}
@@ -123,7 +143,8 @@ export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, 
           </svg>
         </button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      )}
+      <div className={`flex min-h-0 flex-1 flex-col ${plain ? '' : 'overflow-y-auto'}`}>{children}</div>
       {editMode && (
         <>
           <div

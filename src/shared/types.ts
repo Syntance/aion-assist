@@ -102,6 +102,8 @@ const panelSchema = panelBase.extend({
   pinned: z.boolean().default(false),
   scale: z.number().min(0.5).max(2.5).default(1),
   h: z.number().min(60).max(3000).nullable().default(null),
+  /** Background opacity of this window alone (null = the global setting). */
+  opacity: z.number().min(0.05).max(1).nullable().default(null),
 });
 export type PanelLayout = z.infer<typeof panelSchema>;
 
@@ -221,6 +223,14 @@ export const effectsUiSchema = z.object({
   tracked: idList,
   /** Cooldowns shorter than this are left out. */
   minCooldownSec: z.number().int().min(3).max(300),
+  /** `list`: the soonest-ending buff big on top, the rest as icon + name + time; `tiles`: icons only. */
+  buffStyle: z.enum(['list', 'tiles']).default('list'),
+  /** Food, scrolls, potions and other effects that come from no skill. */
+  showScrolls: z.boolean().default(true),
+  /** Effects shown on your bar and the party bar (keys from the game data; empty = all). */
+  trackedBuffs: idList.default([]),
+  /** Effects shown on the boss bar (empty = all). */
+  trackedDebuffs: idList.default([]),
 });
 export type EffectsUiSettings = z.infer<typeof effectsUiSchema>;
 export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
@@ -239,6 +249,10 @@ export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
   showReady: false,
   tracked: [],
   minCooldownSec: 5,
+  buffStyle: 'list',
+  showScrolls: true,
+  trackedBuffs: [],
+  trackedDebuffs: [],
 };
 
 export const settingsSchema = z.object({
@@ -248,15 +262,15 @@ export const settingsSchema = z.object({
     target: panelSchema,
     daily: panelSchema,
     // added later: older settings files lack it
-    pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false }),
+    pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null }),
     // floaters (added in 0.1.87, off until switched on)
-    boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false }),
-    alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false }),
-    summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false }),
-    buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false }),
-    partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false }),
-    debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false }),
-    cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false }),
+    boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
   }),
   opacity: z.number().min(0.05).max(1),
   /** Hide the overlay while the system cursor is visible (in-game menus). */
@@ -341,24 +355,24 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
 export const panelPatchSchema = z.object({
   id: z.enum(PANEL_IDS),
-  layout: panelBase.partial().strict(),
+  layout: panelBase.extend({ opacity: z.number().min(0.05).max(1).nullable() }).partial().strict(),
 });
 export type PanelPatch = z.infer<typeof panelPatchSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   panels: {
-    meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false },
-    pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false },
-    target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false },
-    daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false },
-    pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false },
-    boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false },
-    alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false },
-    summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false },
-    buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false },
-    partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false },
-    debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false },
-    cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false },
+    meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false, opacity: null },
+    pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false, opacity: null },
+    target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
+    daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null },
+    pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
+    boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
   },
   opacity: 0.94,
   hideOnCursor: true,
@@ -608,7 +622,6 @@ export interface FocusSnapshot {
   stagger: { pct: number; broken: boolean } | null;
 }
 
-/** All in ms, null when there is no recent estimate. */
 /** The game's official icon server: icons are file names there (`ICON_<icon>.png`). */
 export const ICON_BASE = 'https://assets.playnccdn.com/static-aion2-gamedata/resources/';
 export const iconUrl = (icon: string | null | undefined): string | null => (icon ? `${ICON_BASE}ICON_${icon}.png` : null);
@@ -616,6 +629,8 @@ export const iconUrl = (icon: string | null | undefined): string | null => (icon
 export interface BuffView {
   /** Effect id as the game sends it (names can be given to it like to skills). */
   id: number;
+  /** The effect's entry in the game data (one key for all its levels): what the tracked / hidden / pinned lists hold. */
+  key: number;
   /** The skill the effect comes from (base id), or null for food, potions and other non-skill effects. */
   skill: number | null;
   name: string | null;
@@ -629,6 +644,26 @@ export interface BuffView {
   mine: boolean;
   /** Copies of the same effect on the entity (stacks). */
   stacks: number;
+}
+
+/** Skill prefix (first two digits of the id) of each class. */
+export const SKILL_CLASS: Record<string, ClassName> = {
+  '11': 'gladiator',
+  '12': 'templar',
+  '13': 'assassin',
+  '14': 'ranger',
+  '15': 'sorcerer',
+  '16': 'spiritmaster',
+  '17': 'cleric',
+  '18': 'chanter',
+  '19': 'brawler',
+};
+
+/** Every class skill and effect the game data names, for the pickers in the settings. */
+export interface GameCatalog {
+  skills: { skill: number; name: string; icon: string | null; cls: ClassName; passive: boolean }[];
+  /** cls null = not from a class skill (food, scrolls, items, bosses). */
+  effects: { key: number; name: string; icon: string | null; kind: 'buff' | 'debuff' | 'passive'; cls: ClassName | null }[];
 }
 
 export interface CooldownView {
@@ -649,6 +684,7 @@ export interface EffectsSnapshot {
   known: { skill: number; name: string | null; icon: string | null; cooldownMs: number }[];
 }
 
+/** All in ms, null when there is no recent estimate. */
 export interface PingSnapshot {
   /** The real delay: net + late. */
   ms: number | null;
@@ -870,6 +906,8 @@ export interface OverlayApi {
   setPinned(on: boolean): void;
   /** Per-skill detail of one player: "live" (current fight) or a saved encounter id. */
   getDetail(name: string, source: string): Promise<PlayerDetail | null>;
+  /** Class skills and effects with names and icons (game data). */
+  gameCatalog(): Promise<GameCatalog>;
   getHistory(): Promise<HistoryData>;
   getEncounter(id: string): Promise<EncounterRecord | null>;
   setName(kind: NameKind, key: string, name: string): void;

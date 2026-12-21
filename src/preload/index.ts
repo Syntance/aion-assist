@@ -17,6 +17,7 @@ const api: OverlayApi = {
   setMouseCapture: (on) => ipcRenderer.send(IPC.mouseCapture, on),
   setHitRects: (rects) => ipcRenderer.send(IPC.hitRects, rects),
   getDetail: (name, source) => ipcRenderer.invoke(IPC.detail, name, source),
+  gameCatalog: () => ipcRenderer.invoke(IPC.gameCatalog),
   getHistory: () => ipcRenderer.invoke(IPC.history),
   getEncounter: (id) => ipcRenderer.invoke(IPC.encounter, id),
   setName: (kind, key, name) => ipcRenderer.send(IPC.setName, kind, key, name),

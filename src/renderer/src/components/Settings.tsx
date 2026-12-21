@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
+import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settingsExtras';
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
@@ -368,30 +369,22 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
 };
 
-function IdListRow({ title, hint, ids, onChange, label }: { title: string; hint: string; ids: number[]; onChange: (ids: number[]) => void; label: string }) {
-  const [text, setText] = useState(ids.join(', '));
-  const save = (): void => {
-    const next = [...new Set(text.split(/[,; ]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
-    setText(next.join(', '));
-    onChange(next);
-  };
-  return (
-    <Row title={title} hint={hint}>
-      <input className={`${control} w-56`} aria-label={label} value={text} placeholder="np. 13130000, 51201" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
-    </Row>
-  );
-}
-
 function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
   const api = window.overlay;
   const cfg = snap.settings.effectsUi;
   const alerts = snap.settings.alerts;
   const set = (patch: Partial<typeof cfg>): void => api.updateSettings({ effectsUi: { ...cfg, ...patch } });
   const setAlerts = (patch: Partial<typeof alerts>): void => api.updateSettings({ alerts: { ...alerts, ...patch } });
-  const tracked = new Set(cfg.tracked);
+  const myClass = snap.meter.rows.find((r) => r.isSelf)?.card.className ?? null;
   return (
     <>
-      <Section title="Wygląd kafelków">
+      <Section title="Wygląd">
+        <Row title="Twoje bufy" hint="Lista jak w NotMeterze: buf, który kończy się najszybciej, duży na górze, reszta z nazwą, czasem i paskiem. Albo same ikonki.">
+          <select className={`${control} w-44`} aria-label="Wygląd twoich bufów" value={cfg.buffStyle} onChange={(e) => set({ buffStyle: e.target.value === 'tiles' ? 'tiles' : 'list' })}>
+            <option value="list">Lista z nazwami</option>
+            <option value="tiles">Same ikonki</option>
+          </select>
+        </Row>
         <Row title="Rozmiar kafelka">
           <span className="flex items-center gap-2.5">
             <input type="range" min={20} max={72} step={2} value={cfg.iconSize} aria-label="Rozmiar kafelka bufa" onChange={(e) => set({ iconSize: Number(e.target.value) })} />
@@ -448,8 +441,33 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
         <Row title="Drużyna i boss: tylko twoje" hint="Na pasku drużyny i bossa pokazuj tylko efekty, które sam rzuciłeś.">
           <Switch label="Tylko twoje efekty" checked={cfg.onlyMine} onChange={(v) => set({ onlyMine: v })} />
         </Row>
-        <IdListRow title="Zawsze na początku" hint="Numery efektów (widać je po najechaniu na kafelek), które mają być pierwsze." ids={cfg.pinned} label="Efekty zawsze na początku" onChange={(ids) => set({ pinned: ids })} />
-        <IdListRow title="Ukryte" hint="Numery efektów i umiejętności, których nie pokazywać." ids={cfg.hidden} label="Ukryte efekty" onChange={(ids) => set({ hidden: ids })} />
+        <Row title="Bufy ze zwojów i jedzenia" hint="Efekty, które nie pochodzą z umiejętności: jedzenie, zwoje, mikstury, przedmioty.">
+          <Switch label="Bufy ze zwojów i jedzenia" checked={cfg.showScrolls} onChange={(v) => set({ showScrolls: v })} />
+        </Row>
+        <CatalogPicker
+          title="Śledzone bufy (twoje i drużyny)"
+          hint="Wybierz klasę i zaznacz bufy, które mają się pokazywać. Nic nie zaznaczone = wszystkie."
+          kind="buffs"
+          selected={cfg.trackedBuffs}
+          defaultClass={myClass}
+          onChange={(ids) => set({ trackedBuffs: ids })}
+        />
+        <CatalogPicker
+          title="Śledzone debuffy na bossie"
+          hint="Nic nie zaznaczone = wszystkie (z opcją „tylko twoje” wyżej)."
+          kind="debuffs"
+          selected={cfg.trackedDebuffs}
+          defaultClass={myClass}
+          onChange={(ids) => set({ trackedDebuffs: ids })}
+        />
+        <CatalogPicker
+          title="Zawsze na początku"
+          hint="Te efekty są pierwsze na pasku i mieszczą się zawsze, ponad limit kafelków."
+          kind="buffs"
+          selected={cfg.pinned}
+          defaultClass={myClass}
+          onChange={(ids) => set({ pinned: ids })}
+        />
       </Section>
 
       <Section title="Cooldowny">
@@ -465,21 +483,18 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
             ))}
           </select>
         </Row>
-        {snap.effects.known.length === 0 ? (
-          <p className="m-0 text-[11px] text-ink-mute">Lista umiejętności pojawi się, gdy użyjesz ich w grze co najmniej dwa razy (aplikacja mierzy wtedy cooldown).</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <p className="m-0 text-[11px] text-ink-mute">Śledzone umiejętności (nic nie zaznaczone = wszystkie):</p>
-            {snap.effects.known.map((k) => (
-              <Row key={k.skill} title={k.name ?? `#${k.skill}`} hint={`Cooldown ok. ${(k.cooldownMs / 1000).toFixed(1)} s`}>
-                <Switch
-                  label={`Śledź ${k.name ?? k.skill}`}
-                  checked={tracked.has(k.skill)}
-                  onChange={(v) => set({ tracked: v ? [...cfg.tracked, k.skill] : cfg.tracked.filter((x) => x !== k.skill) })}
-                />
-              </Row>
-            ))}
-          </div>
+        <CatalogPicker
+          title="Śledzone cooldowny"
+          hint="Wybierz klasę i zaznacz umiejętności. Nic nie zaznaczone = każda, której cooldown aplikacja już zmierzyła (po dwóch użyciach)."
+          kind="skills"
+          selected={cfg.tracked}
+          defaultClass={myClass}
+          onChange={(ids) => set({ tracked: ids })}
+        />
+        {snap.effects.known.length > 0 && (
+          <p className="m-0 text-[11px] text-ink-mute">
+            Zmierzone cooldowny: {snap.effects.known.map((k) => `${k.name ?? k.skill} ${(k.cooldownMs / 1000).toFixed(1)} s`).join(' · ')}
+          </p>
         )}
       </Section>
 
@@ -496,11 +511,11 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
             <Switch label="Alert: koniec bufa" checked={alerts.buffEnd} onChange={(v) => setAlerts({ buffEnd: v })} />
           </span>
         </Row>
-        <IdListRow title="Tylko te bufy" hint="Puste = każdy twój buf trwający co najmniej 10 s." ids={alerts.buffEndIds} label="Bufy z alertem końca" onChange={(ids) => setAlerts({ buffEndIds: ids })} />
+        <CatalogPicker title="Alert końca: tylko te bufy" hint="Nic nie zaznaczone = każdy twój buf trwający co najmniej 10 s." kind="buffs" selected={alerts.buffEndIds} defaultClass={myClass} onChange={(ids) => setAlerts({ buffEndIds: ids })} />
         <Row title="Cooldown gotowy">
           <Switch label="Alert: cooldown gotowy" checked={alerts.cooldownReady} onChange={(v) => setAlerts({ cooldownReady: v })} />
         </Row>
-        <IdListRow title="Tylko te umiejętności" hint="Puste = każda śledzona umiejętność." ids={alerts.cooldownIds} label="Umiejętności z alertem gotowości" onChange={(ids) => setAlerts({ cooldownIds: ids })} />
+        <CatalogPicker title="Alert gotowości: tylko te umiejętności" hint="Nic nie zaznaczone = każda śledzona umiejętność." kind="skills" selected={alerts.cooldownIds} defaultClass={myClass} onChange={(ids) => setAlerts({ cooldownIds: ids })} />
       </Section>
     </>
   );
@@ -514,7 +529,10 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
       <Section title="Okna na ekranie">
         {PANEL_IDS.filter((id) => id !== 'pvp' && !(FLOATER_IDS as readonly PanelId[]).includes(id)).map((id) => (
           <Row key={id} title={PANEL_LABEL[id]}>
-            <Switch label={`Pokaż okno ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+            <span className="flex items-center gap-4">
+              <WindowOpacity id={id} snap={snap} label={PANEL_LABEL[id]} />
+              <Switch label={`Pokaż okno ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+            </span>
           </Row>
         ))}
         <Row title="Godzina w oknie DPS" hint="Pokazuje aktualną godzinę (czas lokalny) w prawym dolnym rogu okna DPS.">
@@ -544,7 +562,10 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
       <Section title="Floatery na ekranie">
         {FLOATER_IDS.map((id) => (
           <Row key={id} title={PANEL_LABEL[id]} hint={FLOATER_HINT[id]}>
-            <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+            <span className="flex items-center gap-4">
+              <WindowOpacity id={id} snap={snap} label={PANEL_LABEL[id]} />
+              <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+            </span>
           </Row>
         ))}
         <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania.</p>
@@ -1117,7 +1138,8 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
             </button>
           ))}
         </nav>
-        <div role="tabpanel" className="min-w-0 flex-1 overflow-y-auto p-5">
+        <div className="flex min-w-0 flex-1 flex-col">
+        <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto p-5">
           <h3 className="m-0 mb-4 text-[18px] font-bold">{TABS.find((t) => t.id === tab)?.label}</h3>
           {tab === 'look' && <Look snap={snap} />}
           {tab === 'meter' && <Behavior snap={snap} part="meter" />}
@@ -1129,6 +1151,8 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
           {tab === 'hotkeys' && <Hotkeys snap={snap} />}
           {tab === 'privacy' && <Privacy snap={snap} />}
           {tab === 'about' && <About hotkeys={snap.settings.hotkeys} snap={snap} />}
+        </div>
+        {PREVIEW_FOR[tab] && <LivePreview snap={snap} panels={PREVIEW_FOR[tab]} summary={null} />}
         </div>
       </div>
     </section>

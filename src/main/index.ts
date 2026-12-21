@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { effectInfo, skillInfo } from './gameData';
+import { effectInfo, gameCatalog, skillInfo } from './gameData';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, Menu, nativeImage, screen, Tray, utilityProcess } from 'electron';
@@ -162,7 +162,7 @@ function main(): void {
     const buff = (b: BuffView): BuffView => {
       const info = effectInfo(b.id, b.skill);
       const own = skills[String(b.id)] ?? (b.skill !== null ? skills[String(b.skill)] : undefined);
-      return { ...b, name: skills[String(b.id)] ?? info.name ?? own ?? null, icon: info.icon, kind: info.kind };
+      return { ...b, key: info.key, name: skills[String(b.id)] ?? info.name ?? own ?? null, icon: info.icon, kind: info.kind };
     };
     return {
       self: e.self.map(buff),
@@ -652,6 +652,7 @@ function main(): void {
       push();
     });
   };
+  ipcMain.handle(IPC.gameCatalog, () => gameCatalog());
   ipcMain.handle(IPC.detail, (_e, rawName: unknown, rawSource: unknown): PlayerDetail | null => {
     if (typeof rawName !== 'string' || typeof rawSource !== 'string' || rawName.length > 64 || rawSource.length > 64) return null;
     let detail: PlayerDetail | null = null;

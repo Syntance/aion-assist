@@ -1620,7 +1620,7 @@ export class Engine {
           continue;
         }
         const left = b.durationMs === null ? null : Math.max(0, b.durationMs - (now - b.start));
-        out.set(b.id, { id: b.id, skill: buffSkill(b.id), name: null, icon: null, kind: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
+        out.set(b.id, { id: b.id, skill: buffSkill(b.id), key: b.id, name: null, icon: null, kind: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
       }
       return [...out.values()];
     };

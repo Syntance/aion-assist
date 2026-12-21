@@ -8,7 +8,7 @@ import { PANEL_IDS, type OverlaySnapshot, type PanelId } from '@shared/types';
  */
 
 const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
-  meter: { label: 'DPS', icon: 'M3 13V8M8 13V3M13 13V6' },
+  meter: { label: 'Licznik DPS', icon: 'M3 13V8M8 13V3M13 13V6' },
   pvp: { label: 'PvP', icon: 'M3 3l8 8M13 3L5 11M3.5 12.5l1.5-1.5M12.5 12.5L11 11M2.5 9.5l4 4M13.5 9.5l-4 4' },
   target: { label: 'Cel', icon: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 4.5a3.5 3.5 0 1 0 0.01 0Z' },
   daily: { label: 'Dzisiaj', icon: 'M2.5 4h11v9.5h-11ZM2.5 7h11M5.5 2.5v3M10.5 2.5v3' },
@@ -35,20 +35,103 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-function ToolButton({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }) {
+/** A quick name label under a toolbar button (the native tooltip takes a second to show). */
+function Tip({ text }: { text: string }) {
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 translate-y-1 rounded-[7px] bg-panel-head px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-ink opacity-0 shadow-[0_6px_18px_oklch(0.1_0.02_255/0.6)] ring-1 ring-accent/40 transition-[opacity,transform] delay-100 duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+    >
+      {text}
+    </span>
+  );
+}
+
+/** Small green light in the corner: this window (or one of the group's) is on. */
+const Lamp = () => (
+  <span className="absolute top-0.5 right-0.5 size-[6px] rounded-full bg-good shadow-[0_0_6px_var(--color-good)] ring-1 ring-panel-head" aria-hidden="true" />
+);
+
+function ToolButton({ label, tip, active, lit, onClick, children, expanded }: {
+  label: string;
+  /** Short name in the hover label (label stays the full accessible name). */
+  tip?: string;
+  active?: boolean;
+  lit?: boolean;
+  expanded?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
-      title={label}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
       onClick={onClick}
-      className={`grid size-7 place-items-center rounded-[6px] transition-[background-color,color] duration-150 hover:bg-row hover:text-ink ${
+      className={`group relative grid size-7 place-items-center rounded-[6px] transition-[background-color,color] duration-150 hover:bg-row hover:text-ink ${
         active ? 'bg-accent/20 text-accent' : 'text-ink-dim'
       }`}
     >
       {children}
+      {lit && <Lamp />}
+      <Tip text={tip ?? label} />
     </button>
+  );
+}
+
+/** Buffs, debuffs, the party's buffs and cooldowns sit under one button: a menu with their full names and switches. */
+const EFFECT_PANELS = ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'] as const satisfies readonly PanelId[];
+const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
+  buffs: 'Twoje bufy',
+  debuffs: 'Debuffy na bossie',
+  partyBuffs: 'Bufy drużyny',
+  cooldowns: 'Cooldowny umiejętności',
+};
+const ICON_BURGER = 'M2.5 4h11M2.5 8h11M2.5 12h11';
+
+function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
+  const api = window.overlay;
+  const [open, setOpen] = useState(false);
+  const panels = snap.settings.panels;
+  const on = EFFECT_PANELS.filter((id) => panels[id].visible).length;
+  return (
+    <span className="relative">
+      <ToolButton label="Bufy i cooldowny (menu)" tip={`Bufy i cooldowny${on > 0 ? ` · włączone ${on}` : ''}`} active={open} lit={on > 0} expanded={open} onClick={() => setOpen(!open)}>
+        <span className="relative">
+          <Icon d={PANEL_META.buffs.icon} />
+          <svg viewBox="0 0 16 16" width="8" height="8" className="absolute -right-1 -bottom-1 rounded-[2px] bg-panel-head" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d={ICON_BURGER} />
+          </svg>
+        </span>
+      </ToolButton>
+      {open && (
+        <div data-hit="toolbar" role="menu" aria-label="Bufy i cooldowny" className="absolute top-full left-0 z-30 mt-2 w-60 rounded-[10px] bg-panel-head p-1.5 shadow-[0_10px_28px_oklch(0.1_0.02_255/0.6)] ring-1 ring-line">
+          {EFFECT_PANELS.map((id) => {
+            const visible = panels[id].visible;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={visible}
+                onClick={() => api.updatePanel({ id, layout: { visible: !visible } })}
+                className="flex w-full items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-left text-[12.5px] font-semibold text-ink transition-colors duration-150 hover:bg-row"
+              >
+                <span className={visible ? 'text-accent' : 'text-ink-dim'}>
+                  <Icon d={PANEL_META[id].icon} />
+                </span>
+                <span className="flex-1">{EFFECT_NAMES[id]}</span>
+                <span className={`relative h-4 w-7 rounded-full transition-colors duration-150 ${visible ? 'bg-good/80' : 'bg-row ring-1 ring-line'}`} aria-hidden="true">
+                  <span className={`absolute top-0.5 size-3 rounded-full bg-ink transition-[left] duration-150 ${visible ? 'left-3.5' : 'left-0.5'}`} />
+                </span>
+              </button>
+            );
+          })}
+          <p className="m-0 px-2 pt-1 pb-0.5 text-[10.5px] text-ink-mute">Wygląd i śledzone efekty: Ustawienia → Bufy i cooldowny.</p>
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -128,16 +211,19 @@ export function Toolbar({
         Aion Assist
       </span>
       <Sep />
-      {PANEL_IDS.filter((id) => id !== 'pvp').map((id) => (
+      {PANEL_IDS.filter((id) => id !== 'pvp' && !(EFFECT_PANELS as readonly PanelId[]).includes(id)).map((id) => (
         <ToolButton
           key={id}
-          label={`${settings.panels[id].visible ? 'Ukryj' : 'Pokaż'} panel ${PANEL_META[id].label}`}
+          label={`${settings.panels[id].visible ? 'Ukryj' : 'Pokaż'} okno ${PANEL_META[id].label}`}
+          tip={PANEL_META[id].label}
           active={settings.panels[id].visible}
+          lit={settings.panels[id].visible}
           onClick={() => api.updatePanel({ id, layout: { visible: !settings.panels[id].visible } })}
         >
           <Icon d={PANEL_META[id].icon} />
         </ToolButton>
       ))}
+      <EffectsMenu snap={snap} />
       <ToolButton label={historyOpen ? 'Zamknij historię dungeonów' : 'Historia dungeonów i bossów'} active={historyOpen} onClick={onHistory}>
         <Icon d={ICON_HISTORY} />
       </ToolButton>

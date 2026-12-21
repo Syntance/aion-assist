@@ -11,6 +11,7 @@ export const IPC = {
   hitRects: 'overlay:hit-rects',
   toggleEdit: 'overlay:toggle-edit',
   detail: 'overlay:detail',
+  gameCatalog: 'overlay:game-catalog',
   history: 'overlay:history',
   encounter: 'overlay:encounter',
   setName: 'overlay:set-name',

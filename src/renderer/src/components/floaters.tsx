@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { AlertSettings, OverlaySnapshot, PlayerDetail } from '@shared/types';
 import { clock, compact, percent } from '../format';
-import { Panel } from './Panel';
+import { Panel, PreviewContext } from './Panel';
 
 /**
  * Floaters: small windows that sit on their own on the screen (boss HP, alerts, the fight summary).
@@ -18,10 +18,11 @@ const ttkText = (sec: number | null): string => {
 
 export function BossFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.bossFloater;
-  const editMode = snap.editMode || snap.altMode;
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
   const focus = snap.meter.focus;
   const show = focus !== null && (!cfg.onlyInCombat || snap.meter.active);
-  if (!show && !editMode) return null;
+  if (!show && !editMode && !preview) return null;
   const pct = focus?.hpPct ?? null;
   const label = focus ? (focus.name ?? (focus.code !== null ? `NPC #${focus.code}` : 'Boss')) : 'HP bossa';
   return (
@@ -182,7 +183,7 @@ export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
         const only = new Set(cfg.buffEndIds);
         for (const b of snap.effects.self) {
           if (!b.mine || b.leftMs === null || b.durationMs === null) continue;
-          if (only.size > 0 ? !only.has(b.id) : b.durationMs < 10_000) continue;
+          if (only.size > 0 ? !(only.has(b.key) || only.has(b.id)) : b.durationMs < 10_000) continue;
           if (b.leftMs <= cfg.buffEndSec * 1000 && !next.buffWarned.has(b.id)) {
             next.buffWarned.add(b.id);
             raise(`${b.name ?? 'Buff'} się kończy`, 'boss');
@@ -193,7 +194,7 @@ export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
       if (cfg.cooldownReady) {
         const only = new Set(cfg.cooldownIds);
         for (const skill of prev.cooling) {
-          if (next.cooling.has(skill) || (only.size > 0 && !only.has(skill))) continue;
+          if (next.cooling.has(skill) || (only.size > 0 && !only.has(skill) && !only.has(Math.floor(skill / 10_000) * 10_000))) continue;
           const name = snap.effects.known.find((k) => k.skill === skill)?.name;
           raise(`${name ?? 'Umiejętność'} gotowa`, 'party');
         }
@@ -228,8 +229,9 @@ const KIND_CLASS: Record<Alert['kind'], string> = {
 };
 
 export function AlertsFloater({ snap, alerts }: { snap: OverlaySnapshot; alerts: Alert[] }) {
-  const editMode = snap.editMode || snap.altMode;
-  if (alerts.length === 0 && !editMode) return null;
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
+  if (alerts.length === 0 && !editMode && !preview) return null;
   return (
     <Panel id="alerts" title="Alerty" layout={snap.settings.panels.alerts} editMode={editMode}>
       <ul className="m-0 flex list-none flex-col gap-1 p-2" aria-live="assertive">
@@ -315,8 +317,9 @@ export function useFightSummary(snap: OverlaySnapshot | null): FightSummary | nu
 const rate = (n: number, of: number): string => (of > 0 ? percent(n / of) : '—');
 
 export function SummaryFloater({ snap, summary }: { snap: OverlaySnapshot; summary: FightSummary | null }) {
-  const editMode = snap.editMode || snap.altMode;
-  if (!summary && !editMode) return null;
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
+  if (!summary && !editMode && !preview) return null;
   const cfg = snap.settings.summary;
   const d = summary?.detail ?? null;
   return (
