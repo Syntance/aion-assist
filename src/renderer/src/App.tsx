@@ -13,6 +13,7 @@ import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
+import { CdPopupsFloater, useCdPopups } from './components/cdPopups';
 import { ClassOverlayFloater } from './components/classOverlay';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
@@ -48,6 +49,7 @@ export function App() {
   const alerts = useAlerts(snap);
   const summary = useFightSummary(snap);
   const popups = usePopups(snap);
+  const cdPopups = useCdPopups(snap);
   const colors = snap?.settings.colors;
   useEffect(() => {
     // custom colours become CSS variables on the page root (class bars, your row, the "JA" tag)
@@ -127,6 +129,7 @@ export function App() {
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
         <PopupsFloater snap={snap} popups={popups} />
+        <CdPopupsFloater snap={snap} popups={cdPopups} />
         <ClassOverlayFloater snap={snap} />
         <AlertsFloater snap={snap} alerts={alerts} />
         <SummaryFloater snap={snap} summary={summary} />

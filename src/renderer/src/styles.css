@@ -143,3 +143,23 @@ select:focus-visible {
     animation: none;
   }
 }
+
+/* class overlay: a party member at low HP */
+@keyframes hp-low {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px oklch(0.66 0.2 25 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 2px oklch(0.7 0.22 25 / 0.95), 0 0 10px oklch(0.66 0.2 25 / 0.6);
+  }
+}
+.hp-low {
+  animation: hp-low 900ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp-low {
+    animation: none;
+    box-shadow: 0 0 0 2px oklch(0.7 0.22 25 / 0.95);
+  }
+}

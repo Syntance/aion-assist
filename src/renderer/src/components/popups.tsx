@@ -29,7 +29,6 @@ export interface PopupState {
 export const emptyPopupState = (): PopupState => ({ buffs: new Set(), cooling: new Set(), primed: false });
 
 const listed = (ids: number[], b: BuffView): boolean => ids.includes(b.key) || ids.includes(b.id);
-const skillBase = (skill: number): number => Math.floor(skill / 10_000) * 10_000;
 
 /** What is new since the last snapshot: buffs that started on you and tracked skills that became ready. */
 export function popupEvents(prev: PopupState, snap: OverlaySnapshot, cfg: PopupSettings): { next: PopupState; fresh: Omit<Popup, 'id' | 'at'>[] } {
@@ -44,14 +43,6 @@ export function popupEvents(prev: PopupState, snap: OverlaySnapshot, cfg: PopupS
   }
   const cooling = new Set<number>();
   for (const c of snap.effects.cooldowns) cooling.add(c.skill);
-  if (prev.primed && cfg.cooldownReady) {
-    for (const skill of prev.cooling) {
-      if (cooling.has(skill)) continue;
-      if (cfg.skillIds.length > 0 && !cfg.skillIds.includes(skill) && !cfg.skillIds.includes(skillBase(skill))) continue;
-      const known = snap.effects.known.find((k) => k.skill === skill);
-      fresh.push({ kind: 'ready', icon: known?.icon ?? null, name: known?.name ?? `#${skill}`, durationMs: null });
-    }
-  }
   return { next: { buffs, cooling, primed: true }, fresh };
 }
 
@@ -110,7 +101,6 @@ export function usePopups(snap: OverlaySnapshot | null): Popup[] {
 
 const SAMPLE: Popup[] = [
   { id: -1, kind: 'buff', icon: 'Common_Abnormal_AttackUp', name: 'Bloodlust', durationMs: 7000, at: 0 },
-  { id: -2, kind: 'ready', icon: 'SO_SKILL_025', name: 'Bittercold Wind', durationMs: null, at: 0 },
 ];
 
 export function PopupLine({ popup, cfg }: { popup: Popup; cfg: PopupSettings }) {

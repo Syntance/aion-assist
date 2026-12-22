@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -261,6 +261,14 @@ export const popupsSchema = z.object({
   animate: z.boolean(),
   sound: z.boolean(),
   voice: z.boolean(),
+  /** Cooldown pop-ups: seconds before ready to show up and count down, per skill (skill base id → s; missing = 0). */
+  skillLead: z.record(z.string().regex(/^\d+$/), z.number().min(0).max(30)).default({}),
+  /** After you use the skill: the tick shows this long before the pop-up leaves. */
+  usedHideSec: z.number().min(0).max(5).default(0.5),
+  /** The key each skill is bound to in the game, typed by the user (the game does not send it). */
+  skillKeys: z.record(z.string().regex(/^\d+$/), z.string().max(12)).default({}),
+  /** A "ready" pop-up leaves after this many seconds even if unused (0 = only once used). */
+  readyMaxSec: z.number().int().min(0).max(300).default(30),
 });
 export type PopupSettings = z.infer<typeof popupsSchema>;
 
@@ -295,7 +303,32 @@ export const classOverlaySchema = z.object({
   alertMax: z.boolean(),
   alertSound: z.boolean(),
   alertVoice: z.boolean(),
+  /** Off: only the filled stack segments are drawn. */
+  showEmpty: z.boolean().default(true),
+  /** Hide the skill row too while the main buff is not on. */
+  hideSkillsInactive: z.boolean().default(false),
+  /** "Only in combat": hide this long after the last fight. */
+  combatHideSec: z.number().int().min(5).max(30).default(10),
+  /** Colour of each stack segment in turn (e.g. the Sorcerer's fragment stages); empty = the accent. */
+  segmentColors: z.array(hexColor).max(10).default([]),
+  /** A second buff in a small row (Insignia, Power of Judgment, Elemental Fusion, Hellfire...). */
+  secondKey: z.number().int().nullable().default(null),
+  secondSlots: z.number().int().min(0).max(10).default(0),
+  alertSecondMax: z.boolean().default(false),
+  /** Party HP (Cleric) and the chosen effects beside each member (Chanter). */
+  party: z
+    .object({
+      show: z.boolean(),
+      layout: z.enum(['list', 'row', 'split']),
+      width: z.number().int().min(120).max(400),
+      lowPulse: z.boolean(),
+      lowPct: z.number().int().min(1).max(100),
+      emptyColor: hexColor.nullable(),
+      effects: idList,
+    })
+    .default({ show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] }),
 });
+export type PartyHpLayout = 'list' | 'row' | 'split';
 export type ClassOverlaySettings = z.infer<typeof classOverlaySchema>;
 export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   enabled: false,
@@ -315,6 +348,14 @@ export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   alertMax: false,
   alertSound: false,
   alertVoice: false,
+  showEmpty: true,
+  hideSkillsInactive: false,
+  combatHideSec: 10,
+  segmentColors: [],
+  secondKey: null,
+  secondSlots: 0,
+  alertSecondMax: false,
+  party: { show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] },
 };
 export const DEFAULT_POPUPS: PopupSettings = {
   buffStart: true,
@@ -332,6 +373,10 @@ export const DEFAULT_POPUPS: PopupSettings = {
   animate: true,
   sound: false,
   voice: false,
+  skillLead: {},
+  usedHideSec: 0.5,
+  skillKeys: {},
+  readyMaxSec: 30,
 };
 export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
   iconSize: 36,
@@ -375,6 +420,7 @@ export const settingsSchema = z.object({
     summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     popups: panelSchema.default({ x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    cdPopups: panelSchema.default({ x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null }),
     classOverlay: panelSchema.default({ x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
@@ -491,6 +537,7 @@ export const DEFAULT_SETTINGS: Settings = {
     summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     popups: { x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    cdPopups: { x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
     classOverlay: { x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
@@ -818,6 +865,8 @@ export interface CooldownView {
 export interface EffectsSnapshot {
   self: BuffView[];
   party: { name: string; className: ClassName | null; buffs: BuffView[] }[];
+  /** Your party (without you) in slot order with the last HP the game sent; null = not seen yet. */
+  partyHp: { name: string; className: ClassName | null; cur: number | null; max: number | null }[];
   /** Effects on the boss you hit (debuffs). */
   target: BuffView[];
   cooldowns: CooldownView[];

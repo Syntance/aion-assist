@@ -1672,9 +1672,22 @@ export class Engine {
       if (id === this.selfId || !this.party.has(name)) continue;
       party.push({ name, className: this.profiles.get(name)?.className ?? null, buffs: view(id) });
     }
+    const idOf = new Map<string, number>();
+    for (const [id, name] of this.entities) idOf.set(name, id);
+    const partyHp: EffectsSnapshot['partyHp'] = (this.lastParty?.members ?? [])
+      .filter((m) => !this.isSelfName(m.name))
+      .sort((a, b) => a.slot - b.slot)
+      .slice(0, 5)
+      .map((m) => {
+        const id = idOf.get(m.name);
+        const h = id !== undefined ? this.hp.get(id) : undefined;
+        const max = h?.max ?? (id !== undefined ? (this.hpPeak.get(id) ?? null) : null);
+        return { name: m.name, className: this.profiles.get(m.name)?.className ?? classFromCode(m.classCode) ?? null, cur: h?.cur ?? null, max };
+      });
     return {
       self: this.selfId !== null ? view(this.selfId) : [],
       party,
+      partyHp,
       target: this.focus ? view(this.focus.id) : [],
       cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null, icon: null })),
       known: this.effects.known().map((k) => ({ ...k, name: null, icon: null })),

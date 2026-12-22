@@ -36,11 +36,11 @@ describe('buff pop-ups', () => {
     expect(st.fresh[0]).toMatchObject({ kind: 'buff', durationMs: 7000 });
   });
 
-  it('keeps to the picked buffs and tells when a skill is ready', () => {
+  it('keeps to the picked buffs', () => {
     const cfg = { ...DEFAULT_POPUPS, buffIds: [30], cooldownReady: true };
     let st = popupEvents(emptyPopupState(), snap([], [15_280_000]), cfg);
     st = popupEvents(st.next, snap([buff(2, 7000), buff(3, 2000, 30)]), cfg);
-    // the Bittercold Wind cooldown ended, so it is ready again
-    expect(st.fresh.map((p) => `${p.kind}:${p.name}`)).toEqual(['buff:B3', 'ready:#15280000']);
+    // ready cooldowns are the cooldown pop-ups now (cdPopups), not this floater
+    expect(st.fresh.map((p) => `${p.kind}:${p.name}`)).toEqual(['buff:B3']);
   });
 });

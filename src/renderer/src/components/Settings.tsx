@@ -7,7 +7,7 @@ import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settin
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -166,7 +166,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'cdPopups', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -369,6 +369,7 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
   boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
   alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  cdPopups: 'Okienko „gotowe”, gdy umiejętność wraca; z wyprzedzeniem odlicza sekundy, a po użyciu zmienia się w zielony ✓.',
   classOverlay: 'Główny buf twojej klasy duży (stacki, czas, pasek) i wybrane umiejętności z cooldownami. Każda klasa ma swoje ustawienia w zakładce Nakładki klas.',
   popups: 'Okienko jak w NotMeterze, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
   stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
@@ -584,9 +585,6 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
         <Row title="Gdy wejdzie na ciebie buf" hint="Ikona, nazwa i czas trwania, np. „Bloodlust · trwa 7 s”.">
           <Switch label="Powiadomienie o nowym bufie" checked={cfg.buffStart} onChange={(v) => set({ buffStart: v })} />
         </Row>
-        <Row title="Gdy umiejętność jest gotowa" hint="Śledzone cooldowny (z zakładki Bufy i cooldowny) albo te wybrane niżej.">
-          <Switch label="Powiadomienie o gotowej umiejętności" checked={cfg.cooldownReady} onChange={(v) => set({ cooldownReady: v })} />
-        </Row>
         <CatalogPicker title="Tylko te bufy" hint={`Nic nie zaznaczone = każdy twój buf trwający co najmniej ${cfg.minSec} s.`} kind="buffs" selected={cfg.buffIds} defaultClass={myClass} onChange={(ids) => set({ buffIds: ids })} />
         <Row title="Najkrótszy buf" hint="Krótsze bufy nie dają powiadomienia (gdy nic nie wybrano wyżej).">
           <select className={`${control} w-24`} aria-label="Najkrótszy buf z powiadomieniem" value={cfg.minSec} onChange={(e) => set({ minSec: Number(e.target.value) })}>
@@ -597,10 +595,86 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
             ))}
           </select>
         </Row>
-        <CatalogPicker title="Tylko te umiejętności" hint="Nic nie zaznaczone = każdy śledzony cooldown." kind="skills" selected={cfg.skillIds} defaultClass={myClass} onChange={(ids) => set({ skillIds: ids })} />
+      </Section>
+      <Section title="Powiadomienia o cooldownach">
+        <Row title="Gdy umiejętność jest gotowa" hint="Okienko „gotowe” zostaje, aż jej użyjesz: wtedy zmienia się w zielony ✓ i znika.">
+          <Switch label="Powiadomienie o gotowej umiejętności" checked={cfg.cooldownReady} onChange={(v) => set({ cooldownReady: v })} />
+        </Row>
+        <CatalogPicker
+          title="Śledzone umiejętności i wyprzedzenie"
+          hint="Przy każdej wpisz klawisz z gry (kliknij pole i naciśnij klawisz), a powiadomienie pokaże go obok nazwy. Ustaw też, ile sekund wcześniej ma się pokazać i odliczać (0 = dopiero, gdy gotowa). Nic nie wybrane = każdy śledzony cooldown, bez wyprzedzenia."
+          kind="skills"
+          ordered
+          selected={cfg.skillIds}
+          defaultClass={myClass}
+          onChange={(ids) => set({ skillIds: ids })}
+          rowExtra={(id, name) => (
+            <>
+            <input
+              type="text"
+              maxLength={12}
+              placeholder="klawisz"
+              className={`${control} w-[72px] text-center font-bold`}
+              aria-label={`Klawisz w grze: ${name}`}
+              value={cfg.skillKeys[String(id)] ?? ''}
+              onKeyDown={(e) => {
+                // pressing the key itself fills it in (letters, digits, F-keys, with Shift/Ctrl/Alt)
+                if (e.key === 'Tab' || e.key === 'Backspace' || e.key === 'Delete') return;
+                e.preventDefault();
+                if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+                const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift'].filter(Boolean).join('+');
+                const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+                const v = (mods ? `${mods}+${k}` : k).slice(0, 12);
+                set({ skillKeys: { ...cfg.skillKeys, [String(id)]: v } });
+              }}
+              onChange={(e) => {
+                const v = e.target.value.trim();
+                const { [String(id)]: _drop, ...rest } = cfg.skillKeys;
+                void _drop;
+                set({ skillKeys: v ? { ...rest, [String(id)]: v } : rest });
+              }}
+            />
+            <select
+              className={`${control} w-[104px]`}
+              aria-label={`Wyprzedzenie: ${name}`}
+              value={cfg.skillLead[String(id)] ?? 0}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                const { [String(id)]: _drop, ...rest } = cfg.skillLead;
+                void _drop;
+                set({ skillLead: v > 0 ? { ...rest, [String(id)]: v } : rest });
+              }}
+            >
+              {[0, 1, 2, 3, 4, 5, 7, 10, 15].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'od razu' : `${n} s wcześniej`}
+                </option>
+              ))}
+            </select>
+            </>
+          )}
+        />
+        <Row title="Po użyciu znika po" hint="Tyle widać zielony ✓, zanim okienko zniknie.">
+          <select className={`${control} w-24`} aria-label="Czas widoczności ptaszka po użyciu" value={cfg.usedHideSec} onChange={(e) => set({ usedHideSec: Number(e.target.value) })}>
+            {[0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3].map((n) => (
+              <option key={n} value={n}>
+                {String(n).replace('.', ',')} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row title="Nieużyte znika po" hint="Gdy nie użyjesz gotowej umiejętności. „Nigdy” = zostaje do użycia.">
+          <select className={`${control} w-24`} aria-label="Kiedy znika nieużyte powiadomienie" value={cfg.readyMaxSec} onChange={(e) => set({ readyMaxSec: Number(e.target.value) })}>
+            {[0, 5, 10, 15, 30, 60, 120].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? 'nigdy' : `${n} s`}
+              </option>
+            ))}
+          </select>
+        </Row>
       </Section>
       <Section title="Wygląd powiadomień">
-        <Row title="Czas na ekranie">
+        <Row title="Czas na ekranie (bufy)">
           <select className={`${control} w-24`} aria-label="Jak długo widać powiadomienie" value={cfg.showSec} onChange={(e) => set({ showSec: Number(e.target.value) })}>
             {[1, 1.5, 2, 2.5, 3, 4, 5, 7, 10].map((n) => (
               <option key={n} value={n}>
@@ -788,6 +862,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   summary: 'Control+Alt+9',
   stagger: 'Control+Alt+0',
   popups: 'Control+Shift+5',
+  cdPopups: 'Control+Shift+7',
   classOverlay: 'Control+Shift+6',
   buffs: 'Control+Shift+1',
   partyBuffs: 'Control+Shift+2',

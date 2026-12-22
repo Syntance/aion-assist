@@ -167,6 +167,7 @@ function main(): void {
     return {
       self: e.self.map(buff),
       party: e.party.map((p) => ({ ...p, buffs: p.buffs.map(buff) })),
+      partyHp: e.partyHp,
       target: e.target.map(buff),
       cooldowns: e.cooldowns.map((c) => ({ ...c, ...skillView(c.skill) })),
       known: e.known.map((k) => ({ ...k, ...skillView(k.skill) })),

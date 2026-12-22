@@ -5,6 +5,7 @@ import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } fro
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
 import { GameIcon } from './GameIcon';
 import { PopupsFloater } from './popups';
+import { CdPopupsFloater } from './cdPopups';
 import { PreviewContext } from './Panel';
 
 /** Pickers over the game data, per-window opacity and the live preview of the on-screen windows (settings window). */
@@ -53,7 +54,7 @@ function entriesFor(cat: GameCatalog, kind: PickerKind, cls: ClassName | 'genera
  * Picks skills or effects from the full game list: a class selector, a search box and every entry with its real name and
  * icon. Nothing picked = everything is shown.
  */
-export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass, ordered = false, single = false }: {
+export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass, ordered = false, single = false, rowExtra }: {
   title: string;
   hint: string;
   kind: PickerKind;
@@ -64,6 +65,8 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
   ordered?: boolean;
   /** Only one entry can be picked (a new pick replaces it). */
   single?: boolean;
+  /** Extra control on each picked row (ordered lists), e.g. a per-skill setting. */
+  rowExtra?: (id: number, name: string) => ReactNode;
 }) {
   const cat = useCatalog();
   const [open, setOpen] = useState(false);
@@ -98,7 +101,7 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
           <p className="m-0 mt-0.5 text-[11.5px] text-ink-mute">{hint}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {selected.length === 0 ? (
-              <span className="text-[11.5px] font-semibold text-good">{ordered ? 'Nic nie wybrano' : 'Wszystkie'}</span>
+              <span className={`text-[11.5px] font-semibold ${ordered || single ? 'text-ink-mute' : 'text-good'}`}>{ordered || single ? 'Nic nie wybrano' : 'Wszystkie'}</span>
             ) : ordered ? (
               <ol className="m-0 flex w-full list-none flex-col gap-1 p-0">
                 {selected.map((id, i) => {
@@ -111,6 +114,7 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
                         <GameIcon icon={e?.icon ?? null} name={e?.name ?? null} id={id} size={22} className="bg-row text-ink-dim" />
                       </span>
                       <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">{e?.name ?? `#${id}`}</span>
+                      {rowExtra?.(id, e?.name ?? `#${id}`)}
                       <button type="button" className={arrow} disabled={i === 0} aria-label={`Wyżej: ${e?.name ?? id}`} onClick={() => move(i, -1)}>
                         ▲
                       </button>
@@ -263,6 +267,14 @@ const sampleBuff = (b: Partial<BuffView> & Pick<BuffView, 'id' | 'name' | 'icon'
   ...b,
 });
 
+export const SAMPLE_PARTY_HP: OverlaySnapshot['effects']['partyHp'] = [
+  { name: 'Kaamq', className: 'sorcerer', cur: 61_200, max: 98_400 },
+  { name: 'Novenna', className: 'chanter', cur: 120_400, max: 131_000 },
+  { name: 'Rhaegor', className: 'templar', cur: 34_100, max: 176_500 },
+  { name: 'Vyss', className: 'ranger', cur: 0, max: 95_300 },
+  { name: 'Odette', className: 'gladiator', cur: null, max: null },
+];
+
 /** A made-up fight for the "Walka" view: what the windows look like with things going on. */
 function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
   const now = Date.now();
@@ -294,6 +306,7 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
               { name: 'Kaamq', className: 'sorcerer', buffs: [sampleBuff({ id: 7, name: 'Blessing of Wind', icon: 'Common_Abnormal_MoveSpeedUp', leftMs: left(30_000), durationMs: 30_000 })] },
               { name: 'Novenna', className: 'chanter', buffs: [sampleBuff({ id: 8, name: 'Tenacity', icon: 'Common_Abnormal_DefenseUp', leftMs: left(10_000, 4), durationMs: 10_000 })] },
             ],
+      partyHp: snap.effects.partyHp.length > 0 ? snap.effects.partyHp : SAMPLE_PARTY_HP,
       target:
         snap.effects.target.length > 0
           ? snap.effects.target
@@ -331,7 +344,7 @@ export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
   boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
-  floaters: ['popups', 'stagger', 'boss'],
+  floaters: ['cdPopups', 'popups', 'stagger'],
 };
 
 type Mode = 'live' | 'combat' | 'idle';
@@ -371,6 +384,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     boss: <BossFloater snap={view} />,
     stagger: <StaggerFloater snap={view} />,
     popups: <PopupsFloater snap={view} popups={[]} />,
+    cdPopups: <CdPopupsFloater snap={view} popups={[]} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -445,5 +459,6 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   summary: 'Podsumowanie walki',
   stagger: 'Stagger bossa',
   popups: 'Powiadomienia o bufach',
+  cdPopups: 'Powiadomienia o cooldownach',
   alerts: 'Alerty',
 };

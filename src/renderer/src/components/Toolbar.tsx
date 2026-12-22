@@ -21,6 +21,7 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   cooldowns: { label: 'Cooldowny', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M8 5v3.200l2.200 1.300' },
   stagger: { label: 'Stagger bossa', icon: 'M2 9.500h12v3H2ZM2 9.500h7v3H2ZM9.500 2.500 7 6h3L7.500 8.500' },
   classOverlay: { label: 'Nakładka klasy', icon: 'M8 1.500l5.500 3v7L8 14.500 2.500 11.500v-7ZM8 5v6' },
+  cdPopups: { label: 'Powiadomienia o cooldownach', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M5.800 8.200l1.600 1.600 3-3.200' },
   popups: { label: 'Powiadomienia o bufach', icon: 'M2.500 4h11v6h-6L4.500 12.500V10h-2ZM5 7h6' },
   summary: { label: 'Podsumowanie', icon: 'M3 2.500h10v11H3ZM5.500 5.500h5M5.500 8h5M5.500 10.500h3' },
 };
@@ -87,13 +88,18 @@ function ToolButton({ label, tip, active, lit, onClick, children, expanded }: {
   );
 }
 
-/** Buffs, debuffs, the party's buffs and cooldowns sit under one button: a menu with their full names and switches. */
-const EFFECT_PANELS = ['buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
+/** Every floater sits under one button: a menu with their full names and switches. */
+const EFFECT_PANELS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'cdPopups', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
 const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
+  boss: 'HP bossa',
+  stagger: 'Stagger bossa',
+  alerts: 'Alerty',
+  summary: 'Podsumowanie walki',
   buffs: 'Twoje bufy',
   debuffs: 'Debuffy na bossie',
   partyBuffs: 'Bufy drużyny',
   cooldowns: 'Cooldowny umiejętności',
+  cdPopups: 'Powiadomienia o cooldownach',
   popups: 'Powiadomienia o bufach',
   classOverlay: 'Nakładka klasy',
 };
@@ -107,16 +113,16 @@ function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
   const on = EFFECT_PANELS.filter((id) => panels[id].visible).length;
   return (
     <span className="relative">
-      <ToolButton label="Bufy i cooldowny (menu)" tip={`Bufy i cooldowny${on > 0 ? ` · włączone ${on}` : ''}`} active={open} lit={on > 0} expanded={open} onClick={() => setOpen(!open)}>
+      <ToolButton label="Floatery (menu)" tip={`Floatery${on > 0 ? ` · włączone ${on}` : ''}`} active={open} lit={on > 0} expanded={open} onClick={() => setOpen(!open)}>
         <span className="relative">
-          <Icon d={PANEL_META.buffs.icon} />
+          <Icon d="M8 2 14 5 8 8 2 5ZM2 8l6 3 6-3M2 11l6 3 6-3" />
           <svg viewBox="0 0 16 16" width="8" height="8" className="absolute -right-1 -bottom-1 rounded-[2px] bg-panel-head" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d={ICON_BURGER} />
           </svg>
         </span>
       </ToolButton>
       {open && (
-        <div data-hit="toolbar" role="menu" aria-label="Bufy i cooldowny" className={`absolute left-0 z-30 w-60 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} rounded-[10px] bg-panel-head p-1.5 shadow-[0_10px_28px_oklch(0.1_0.02_255/0.6)] ring-1 ring-line`}>
+        <div data-hit="toolbar" role="menu" aria-label="Floatery" className={`absolute left-0 z-30 w-[17rem] ${up ? 'bottom-full mb-2' : 'top-full mt-2'} rounded-[10px] bg-panel-head p-1.5 shadow-[0_10px_28px_oklch(0.1_0.02_255/0.6)] ring-1 ring-line`}>
           {EFFECT_PANELS.map((id) => {
             const visible = panels[id].visible;
             return (
@@ -138,7 +144,7 @@ function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
               </button>
             );
           })}
-          <p className="m-0 px-2 pt-1 pb-0.5 text-[10.5px] text-ink-mute">Wygląd i śledzone efekty: Ustawienia → Bufy i cooldowny.</p>
+          <p className="m-0 px-2 pt-1 pb-0.5 text-[10.5px] text-ink-mute">Wygląd i opcje: Ustawienia → Floatery.</p>
         </div>
       )}
     </span>
