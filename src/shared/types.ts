@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -231,8 +231,55 @@ export const effectsUiSchema = z.object({
   trackedBuffs: idList.default([]),
   /** Effects shown on the boss bar (empty = all). */
   trackedDebuffs: idList.default([]),
+  /** List look: the big buff on top (its icon size), the rows below (icon size, text size, columns, time bars). */
+  showLead: z.boolean().default(true),
+  leadSize: z.number().int().min(20).max(96).default(40),
+  rowIconSize: z.number().int().min(12).max(40).default(16),
+  rowTextSize: z.number().int().min(9).max(18).default(11),
+  listColumns: z.number().int().min(1).max(3).default(2),
+  listBars: z.boolean().default(true),
 });
 export type EffectsUiSettings = z.infer<typeof effectsUiSchema>;
+
+/** Pop-ups when a buff starts on you ("Bloodlust · trwa 7 s") or a tracked skill is ready again. */
+export const popupsSchema = z.object({
+  buffStart: z.boolean(),
+  cooldownReady: z.boolean(),
+  /** Only these buffs (keys from the game data); empty = every buff of yours lasting at least minSec. */
+  buffIds: idList,
+  /** Only these skills; empty = every tracked cooldown. */
+  skillIds: idList,
+  minSec: z.number().int().min(0).max(120),
+  /** How long a pop-up stays, in seconds. */
+  showSec: z.number().min(1).max(10),
+  maxShown: z.number().int().min(1).max(6),
+  iconSize: z.number().int().min(16).max(64),
+  textSize: z.number().int().min(10).max(28),
+  nameColor: hexColor,
+  timeColor: hexColor,
+  background: z.boolean(),
+  animate: z.boolean(),
+  sound: z.boolean(),
+  voice: z.boolean(),
+});
+export type PopupSettings = z.infer<typeof popupsSchema>;
+export const DEFAULT_POPUPS: PopupSettings = {
+  buffStart: true,
+  cooldownReady: false,
+  buffIds: [],
+  skillIds: [],
+  minSec: 5,
+  showSec: 2.5,
+  maxShown: 3,
+  iconSize: 26,
+  textSize: 16,
+  nameColor: '#f1ede4',
+  timeColor: '#8fd9a8',
+  background: true,
+  animate: true,
+  sound: false,
+  voice: false,
+};
 export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
   iconSize: 36,
   layout: 'row',
@@ -253,6 +300,12 @@ export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {
   showScrolls: true,
   trackedBuffs: [],
   trackedDebuffs: [],
+  showLead: true,
+  leadSize: 40,
+  rowIconSize: 16,
+  rowTextSize: 11,
+  listColumns: 2,
+  listBars: true,
 };
 
 export const settingsSchema = z.object({
@@ -268,6 +321,7 @@ export const settingsSchema = z.object({
     alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    popups: panelSchema.default({ x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
@@ -344,6 +398,11 @@ export const settingsSchema = z.object({
   summary: summarySchema.default(DEFAULT_SUMMARY),
   /** Buff bars and the cooldown panel. */
   effectsUi: effectsUiSchema.default(DEFAULT_EFFECTS_UI),
+  popups: popupsSchema.default(DEFAULT_POPUPS),
+  /** Size of the settings (app) window, kept between runs. */
+  controlWindow: z
+    .object({ w: z.number().int().min(600).max(8000), h: z.number().int().min(400).max(8000), maximized: z.boolean() })
+    .default({ w: 1180, h: 820, maximized: false }),
   /** Toolbar position (always-visible settings bar). */
   toolbar: z
     .object({ x: z.number().min(0).max(10_000), y: z.number().min(0).max(10_000) })
@@ -371,6 +430,7 @@ export const DEFAULT_SETTINGS: Settings = {
     alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    popups: { x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
@@ -412,6 +472,8 @@ export const DEFAULT_SETTINGS: Settings = {
   summary: DEFAULT_SUMMARY,
   effectsUi: DEFAULT_EFFECTS_UI,
   toolbar: { x: 1100, y: 24 },
+  popups: DEFAULT_POPUPS,
+  controlWindow: { w: 1180, h: 820, maximized: false },
 };
 
 export type LookupState = 'off' | 'idle' | 'loading' | 'ok' | 'notfound' | 'error';

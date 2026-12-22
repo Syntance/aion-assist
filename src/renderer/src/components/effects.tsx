@@ -70,7 +70,12 @@ export function arrangeBuffs(list: BuffView[], cfg: EffectsUiSettings, onlyMine:
     if (cfg.sort === 'left') return (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity);
     return 0; // newest: as the engine sends them
   };
-  const first = kept.filter((b) => inList(cfg.pinned, b)).sort(order);
+  // pinned ones keep the order they were picked in (the user arranges them in the settings)
+  const rank = (b: BuffView): number => {
+    const i = cfg.pinned.indexOf(b.key);
+    return i >= 0 ? i : cfg.pinned.indexOf(b.id);
+  };
+  const first = kept.filter((b) => inList(cfg.pinned, b)).sort((a, b) => rank(a) - rank(b));
   const rest = kept.filter((b) => !inList(cfg.pinned, b)).sort(order);
   const limit = cfg.maxShown === 0 ? Infinity : Math.max(cfg.maxShown, first.length);
   return [...first, ...rest].slice(0, limit);
@@ -106,8 +111,12 @@ const warnClass = (b: BuffView, cfg: EffectsUiSettings, calm: string): string =>
 function BuffList({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings }) {
   const timed = buffs.filter((b) => b.leftMs !== null);
   const untimed = buffs.filter((b) => b.leftMs === null);
-  const [lead, ...rest] = timed;
-  const big = Math.round(cfg.iconSize * 1.15);
+  const lead = cfg.showLead ? timed[0] : undefined;
+  const rest = cfg.showLead ? timed.slice(1) : timed;
+  const big = cfg.leadSize;
+  const leadText = Math.max(12, Math.round(big * 0.38));
+  const icon = cfg.rowIconSize;
+  const text = cfg.rowTextSize;
   return (
     <div className="flex flex-col items-center gap-1.5">
       {lead && (
@@ -117,39 +126,41 @@ function BuffList({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings })
             {lead.stacks > 1 && <span className="on-game num absolute right-0.5 bottom-0 text-[11px] font-bold text-ink">{lead.stacks}</span>}
           </span>
           <span className="flex flex-col">
-            <span className="on-game text-[15px] leading-tight font-bold text-[oklch(0.86_0.12_85)]">{lead.name ?? `Efekt #${lead.id}`}</span>
-            <span className={`on-game num text-[14px] leading-tight font-bold ${warnClass(lead, cfg, 'text-ink')}`}>{secText(lead.leftMs ?? 0)}s</span>
+            <span className="on-game leading-tight font-bold text-[oklch(0.86_0.12_85)]" style={{ fontSize: leadText }}>{lead.name ?? `Efekt #${lead.id}`}</span>
+            <span className={`on-game num leading-tight font-bold ${warnClass(lead, cfg, 'text-ink')}`} style={{ fontSize: leadText - 1 }}>{secText(lead.leftMs ?? 0)}s</span>
           </span>
         </div>
       )}
       {rest.length > 0 && (
-        <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-1 p-0">
+        <ul className="m-0 grid list-none gap-x-3 gap-y-1 p-0" style={{ gridTemplateColumns: `repeat(${cfg.listColumns}, minmax(0, auto))`, fontSize: text }}>
           {rest.map((b) => {
             const frac = b.durationMs ? Math.min(1, (b.leftMs ?? 0) / b.durationMs) : 1;
             return (
               <li key={b.id} className="flex min-w-0 flex-col gap-0.5" title={titleOf(b)}>
                 <span className="flex min-w-0 items-center gap-1">
                   <span className="on-game-icon block shrink-0 overflow-hidden rounded-[3px]">
-                    <GameIcon icon={b.icon} name={b.name} id={b.id} size={16} />
+                    <GameIcon icon={b.icon} name={b.name} id={b.id} size={icon} />
                   </span>
-                  <span className="on-game min-w-0 truncate text-[11px] font-bold text-ink">{b.name ?? `#${b.id}`}</span>
-                  <span className={`on-game num ml-auto shrink-0 text-[11px] font-bold ${warnClass(b, cfg, 'text-ink-dim')}`}>{secText(b.leftMs ?? 0)}s</span>
+                  <span className="on-game min-w-0 truncate font-bold text-ink">{b.name ?? `#${b.id}`}</span>
+                  <span className={`on-game num ml-auto shrink-0 font-bold ${warnClass(b, cfg, 'text-ink-dim')}`}>{secText(b.leftMs ?? 0)}s</span>
                 </span>
-                <span className="block h-[2px] overflow-hidden rounded-full bg-black/40" aria-hidden="true">
-                  <span className="block h-full bg-accent" style={{ width: `${frac * 100}%` }} />
-                </span>
+                {cfg.listBars && (
+                  <span className="block h-[2px] overflow-hidden rounded-full bg-black/40" aria-hidden="true">
+                    <span className="block h-full bg-accent" style={{ width: `${frac * 100}%` }} />
+                  </span>
+                )}
               </li>
             );
           })}
         </ul>
       )}
       {untimed.map((b) => (
-        <span key={b.id} className="flex items-center gap-1" title={titleOf(b)}>
+        <span key={b.id} className="flex items-center gap-1" title={titleOf(b)} style={{ fontSize: text }}>
           <span className="on-game-icon block overflow-hidden rounded-[3px]">
-            <GameIcon icon={b.icon} name={b.name} id={b.id} size={16} />
+            <GameIcon icon={b.icon} name={b.name} id={b.id} size={icon} />
           </span>
-          <span className="on-game text-[11px] font-bold text-ink">{b.name ?? `#${b.id}`}</span>
-          <span className="on-game text-[11px] font-semibold text-good">stały</span>
+          <span className="on-game font-bold text-ink">{b.name ?? `#${b.id}`}</span>
+          <span className="on-game font-semibold text-good">stały</span>
         </span>
       ))}
     </div>
@@ -202,7 +213,7 @@ const CLASS_VAR = (c: ClassName | null): string => (c ? `var(--color-cls-${c})` 
 
 export function PartyBuffsFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.effectsUi;
-  const members = snap.effects.party.map((m) => ({ ...m, buffs: arrangeBuffs(m.buffs, cfg, cfg.onlyMine, cfg.trackedBuffs) }));
+  const members = snap.effects.party.map((m) => ({ ...m, buffs: arrangeBuffs(m.buffs, cfg, cfg.onlyMine, cfg.trackedBuffs) })).filter((m) => m.buffs.length > 0);
   const { show, editMode, hint } = useShown(snap, members.some((m) => m.buffs.length > 0));
   if (!show) return null;
   const size = Math.max(20, Math.round(cfg.iconSize * 0.75));
@@ -215,7 +226,7 @@ export function PartyBuffsFloater({ snap }: { snap: OverlaySnapshot }) {
             <span className="on-game w-20 shrink-0 truncate text-[11px] font-bold" style={{ color: CLASS_VAR(m.className) }}>
               {m.name}
             </span>
-            {m.buffs.length > 0 ? <IconRow buffs={m.buffs} cfg={{ ...cfg, layout: 'row' }} size={size} /> : <span className="on-game text-[11px] text-ink-dim">—</span>}
+            <IconRow buffs={m.buffs} cfg={{ ...cfg, layout: 'row' }} size={size} />
           </div>
         ))}
       </div>

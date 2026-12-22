@@ -6,13 +6,14 @@ import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settin
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
-type TabId = 'look' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
+type TabId = 'look' | 'floaters' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'look', label: 'Okna i wygląd', icon: 'M2 4h12v8H2ZM2 7h12M5 4v8' },
+  { id: 'floaters', label: 'Floatery', icon: 'M2.5 3.5h7v4h-7ZM6.5 9.5h7v3h-7ZM11 3.5h2.5' },
   { id: 'meter', label: 'Licznik DPS i PvP', icon: 'M3 13V8M8 13V3M13 13V6' },
   { id: 'boss', label: 'Boss i podsumowanie', icon: 'M2 6.5h12v3H2ZM3 12.5h10' },
   { id: 'buffs', label: 'Bufy i cooldowny', icon: 'M8 2.5a5.5 5.5 0 1 0 .01 0M8 5v3.2l2.2 1.3' },
@@ -163,7 +164,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'popups'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -366,9 +367,21 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
   boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
   alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  popups: 'Okienko jak w NotMeterze, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
   stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
 };
+
+function SizeRow({ title, value, min, max, step, onChange }: { title: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <Row title={title}>
+      <span className="flex items-center gap-2.5">
+        <input type="range" min={min} max={max} step={step} value={value} aria-label={title} onChange={(e) => onChange(Number(e.target.value))} />
+        <span className="num w-10 text-right text-[12px] text-ink-dim">{value} px</span>
+      </span>
+    </Row>
+  );
+}
 
 function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
   const api = window.overlay;
@@ -386,6 +399,28 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
             <option value="tiles">Same ikonki</option>
           </select>
         </Row>
+        {cfg.buffStyle === 'list' && (
+          <>
+            <Row title="Duży buf na górze" hint="Pierwszy buf (przypięty albo kończący się najszybciej) z dużą ikoną i nazwą.">
+              <Switch label="Duży buf na górze" checked={cfg.showLead} onChange={(v) => set({ showLead: v })} />
+            </Row>
+            <SizeRow title="Wielkość dużego bufa" value={cfg.leadSize} min={20} max={96} step={2} onChange={(v) => set({ leadSize: v })} />
+            <SizeRow title="Wielkość ikon pozostałych" value={cfg.rowIconSize} min={12} max={40} step={1} onChange={(v) => set({ rowIconSize: v })} />
+            <SizeRow title="Wielkość napisów pozostałych" value={cfg.rowTextSize} min={9} max={18} step={1} onChange={(v) => set({ rowTextSize: v })} />
+            <Row title="Kolumny">
+              <select className={`${control} w-24`} aria-label="Liczba kolumn listy bufów" value={cfg.listColumns} onChange={(e) => set({ listColumns: Number(e.target.value) })}>
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row title="Paski czasu" hint="Cienki pasek pod każdym bufem, który kurczy się do końca.">
+              <Switch label="Paski czasu pod bufami" checked={cfg.listBars} onChange={(v) => set({ listBars: v })} />
+            </Row>
+          </>
+        )}
         <Row title="Rozmiar kafelka">
           <span className="flex items-center gap-2.5">
             <input type="range" min={20} max={72} step={2} value={cfg.iconSize} aria-label="Rozmiar kafelka bufa" onChange={(e) => set({ iconSize: Number(e.target.value) })} />
@@ -462,9 +497,10 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
           onChange={(ids) => set({ trackedDebuffs: ids })}
         />
         <CatalogPicker
-          title="Zawsze na początku"
-          hint="Te efekty są pierwsze na pasku i mieszczą się zawsze, ponad limit kafelków."
+          title="Twoja kolejność (zawsze na początku)"
+          hint="Wybrane bufy są pierwsze, w kolejności z tej listy (strzałki ▲ ▼), i mieszczą się zawsze. Pierwszy z nich jest duży na górze listy."
           kind="buffs"
+          ordered
           selected={cfg.pinned}
           defaultClass={myClass}
           onChange={(ids) => set({ pinned: ids })}
@@ -522,6 +558,99 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
+function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
+  const { settings } = snap;
+  const api = window.overlay;
+  const cfg = settings.popups;
+  const set = (patch: Partial<typeof cfg>): void => api.updateSettings({ popups: { ...cfg, ...patch } });
+  const myClass = snap.meter.rows.find((r) => r.isSelf)?.card.className ?? null;
+  return (
+    <>
+      <Section title="Floatery na ekranie">
+        {FLOATER_IDS.map((id) => (
+          <Row key={id} title={PANEL_LABEL[id]} hint={FLOATER_HINT[id]}>
+            <span className="flex items-center gap-4">
+              <WindowOpacity id={id} snap={snap} label={PANEL_LABEL[id]} />
+              <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
+            </span>
+          </Row>
+        ))}
+        <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania.</p>
+      </Section>
+      <Section title="Powiadomienia o bufach">
+        <Row title="Gdy wejdzie na ciebie buf" hint="Ikona, nazwa i czas trwania, np. „Bloodlust · trwa 7 s”.">
+          <Switch label="Powiadomienie o nowym bufie" checked={cfg.buffStart} onChange={(v) => set({ buffStart: v })} />
+        </Row>
+        <Row title="Gdy umiejętność jest gotowa" hint="Śledzone cooldowny (z zakładki Bufy i cooldowny) albo te wybrane niżej.">
+          <Switch label="Powiadomienie o gotowej umiejętności" checked={cfg.cooldownReady} onChange={(v) => set({ cooldownReady: v })} />
+        </Row>
+        <CatalogPicker title="Tylko te bufy" hint={`Nic nie zaznaczone = każdy twój buf trwający co najmniej ${cfg.minSec} s.`} kind="buffs" selected={cfg.buffIds} defaultClass={myClass} onChange={(ids) => set({ buffIds: ids })} />
+        <Row title="Najkrótszy buf" hint="Krótsze bufy nie dają powiadomienia (gdy nic nie wybrano wyżej).">
+          <select className={`${control} w-24`} aria-label="Najkrótszy buf z powiadomieniem" value={cfg.minSec} onChange={(e) => set({ minSec: Number(e.target.value) })}>
+            {[0, 3, 5, 8, 10, 15, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        <CatalogPicker title="Tylko te umiejętności" hint="Nic nie zaznaczone = każdy śledzony cooldown." kind="skills" selected={cfg.skillIds} defaultClass={myClass} onChange={(ids) => set({ skillIds: ids })} />
+      </Section>
+      <Section title="Wygląd powiadomień">
+        <Row title="Czas na ekranie">
+          <select className={`${control} w-24`} aria-label="Jak długo widać powiadomienie" value={cfg.showSec} onChange={(e) => set({ showSec: Number(e.target.value) })}>
+            {[1, 1.5, 2, 2.5, 3, 4, 5, 7, 10].map((n) => (
+              <option key={n} value={n}>
+                {String(n).replace('.', ',')} s
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row title="Najwięcej naraz">
+          <select className={`${control} w-24`} aria-label="Najwięcej powiadomień naraz" value={cfg.maxShown} onChange={(e) => set({ maxShown: Number(e.target.value) })}>
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <PopupSize title="Wielkość ikony" value={cfg.iconSize} min={16} max={64} onChange={(v) => set({ iconSize: v })} />
+        <PopupSize title="Wielkość napisu" value={cfg.textSize} min={10} max={28} onChange={(v) => set({ textSize: v })} />
+        <Row title="Kolor nazwy">
+          <ColorInput label="Kolor nazwy bufa w powiadomieniu" value={cfg.nameColor} onChange={(hex) => set({ nameColor: hex })} />
+        </Row>
+        <Row title="Kolor czasu">
+          <ColorInput label="Kolor czasu w powiadomieniu" value={cfg.timeColor} onChange={(hex) => set({ timeColor: hex })} />
+        </Row>
+        <Row title="Ciemne tło" hint="Bez tła zostaje sam napis z cieniem, jak w grze.">
+          <Switch label="Ciemne tło powiadomień" checked={cfg.background} onChange={(v) => set({ background: v })} />
+        </Row>
+        <Row title="Animacja wejścia">
+          <Switch label="Animacja powiadomień" checked={cfg.animate} onChange={(v) => set({ animate: v })} />
+        </Row>
+        <Row title="Dźwięk" hint="Krótki sygnał; głośność jak w zakładce Alerty i głos.">
+          <Switch label="Dźwięk powiadomień" checked={cfg.sound} onChange={(v) => set({ sound: v })} />
+        </Row>
+        <Row title="Głos" hint="Czyta nazwę bufa głosem z zakładki Alerty i głos.">
+          <Switch label="Czytaj powiadomienia" checked={cfg.voice} onChange={(v) => set({ voice: v })} />
+        </Row>
+      </Section>
+    </>
+  );
+}
+
+function PopupSize({ title, value, min, max, onChange }: { title: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <Row title={title}>
+      <span className="flex items-center gap-2.5">
+        <input type="range" min={min} max={max} step={1} value={value} aria-label={title} onChange={(e) => onChange(Number(e.target.value))} />
+        <span className="num w-10 text-right text-[12px] text-ink-dim">{value} px</span>
+      </span>
+    </Row>
+  );
+}
+
 function Look({ snap }: { snap: OverlaySnapshot }) {
   const { settings } = snap;
   const api = window.overlay;
@@ -559,17 +688,6 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
         <Row title="Zakładka Lobby w oknie DPS" hint="Trzecia zakładka obok Bossy i PvP: drużyna z gotowością, GS i CP. Włącza się sama, gdy pojawia się lobby i nie trwa walka.">
           <Switch label="Lobby w oknie DPS" checked={settings.showLobby} onChange={(v) => api.updateSettings({ showLobby: v })} />
         </Row>
-      </Section>
-      <Section title="Floatery na ekranie">
-        {FLOATER_IDS.map((id) => (
-          <Row key={id} title={PANEL_LABEL[id]} hint={FLOATER_HINT[id]}>
-            <span className="flex items-center gap-4">
-              <WindowOpacity id={id} snap={snap} label={PANEL_LABEL[id]} />
-              <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
-            </span>
-          </Row>
-        ))}
-        <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania.</p>
       </Section>
       <ClassLegend snap={snap} />
       <ColorSettingsSection snap={snap} />
@@ -666,6 +784,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   alerts: 'Control+Alt+8',
   summary: 'Control+Alt+9',
   stagger: 'Control+Alt+0',
+  popups: 'Control+Shift+5',
   buffs: 'Control+Shift+1',
   partyBuffs: 'Control+Shift+2',
   debuffs: 'Control+Shift+3',
@@ -1144,6 +1263,7 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
         <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto p-5">
           <h3 className="m-0 mb-4 text-[18px] font-bold">{TABS.find((t) => t.id === tab)?.label}</h3>
           {tab === 'look' && <Look snap={snap} />}
+          {tab === 'floaters' && <FloatersTab snap={snap} />}
           {tab === 'meter' && <Behavior snap={snap} part="meter" />}
           {tab === 'boss' && <Floaters snap={snap} part="boss" />}
           {tab === 'buffs' && <EffectsSettings snap={snap} />}

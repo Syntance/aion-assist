@@ -93,8 +93,8 @@ export function StaggerFloater({ snap }: { snap: OverlaySnapshot }) {
   const done = st ? (st.broken ? 1 : 1 - st.pct) : 0;
   const left = st?.windowLeftMs ?? null;
   return (
-    <Panel id="stagger" title="Stagger bossa" layout={snap.settings.panels.stagger} editMode={editMode}>
-      <div className="px-3 py-2" aria-live="polite">
+    <Panel id="stagger" title="Stagger bossa" layout={snap.settings.panels.stagger} editMode={editMode} bare>
+      <div className="on-game px-2 py-1.5" aria-live="polite">
         {!st ? (
           <p className="m-0 text-[11.5px] text-ink-dim">Pokaże się, gdy boss ma pasek staggera.</p>
         ) : st.broken ? (
@@ -104,7 +104,7 @@ export function StaggerFloater({ snap }: { snap: OverlaySnapshot }) {
               <span className="text-[11px] text-ink-mute">bij teraz</span>
               <span className="num ml-auto text-[18px] font-bold text-ink">{left !== null ? `${(left / 1000).toFixed(1)} s` : '—'}</span>
             </div>
-            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-panel-head" role="progressbar" aria-label="Pozostały czas staggera" aria-valuemin={0} aria-valuemax={st.windowMs} aria-valuenow={left ?? 0}>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-black/45 ring-1 ring-white/10" role="progressbar" aria-label="Pozostały czas staggera" aria-valuemin={0} aria-valuemax={st.windowMs} aria-valuenow={left ?? 0}>
               <span className="block h-full w-full bg-accent" style={{ transform: `scaleX(${left !== null ? left / st.windowMs : 0})`, transformOrigin: 'left' }} />
             </div>
           </>
@@ -119,7 +119,7 @@ export function StaggerFloater({ snap }: { snap: OverlaySnapshot }) {
                 {st.etaSec !== null ? `${ttkText(st.etaSec)}` : '—'}
               </span>
             </div>
-            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-panel-head" role="progressbar" aria-label="Zbity stagger" aria-valuemin={0} aria-valuemax={st.max} aria-valuenow={st.max - st.rest}>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-black/45 ring-1 ring-white/10" role="progressbar" aria-label="Zbity stagger" aria-valuemin={0} aria-valuemax={st.max} aria-valuenow={st.max - st.rest}>
               <span className="bar-fill block h-full w-full bg-cls-spiritmaster" style={{ transform: `scaleX(${done})`, transformOrigin: 'left' }} />
             </div>
             <div className="num mt-1 flex text-[10.5px] text-ink-mute">

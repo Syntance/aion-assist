@@ -4,6 +4,7 @@ import { ClassIcon } from './ClassIcon';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './effects';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
 import { GameIcon } from './GameIcon';
+import { PopupsFloater } from './popups';
 import { PreviewContext } from './Panel';
 
 /** Pickers over the game data, per-window opacity and the live preview of the on-screen windows (settings window). */
@@ -52,13 +53,15 @@ function entriesFor(cat: GameCatalog, kind: PickerKind, cls: ClassName | 'genera
  * Picks skills or effects from the full game list: a class selector, a search box and every entry with its real name and
  * icon. Nothing picked = everything is shown.
  */
-export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass }: {
+export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass, ordered = false }: {
   title: string;
   hint: string;
   kind: PickerKind;
   selected: number[];
   onChange: (ids: number[]) => void;
   defaultClass: ClassName | null;
+  /** The picked entries are listed in order with arrows to move them (the order they show in). */
+  ordered?: boolean;
 }) {
   const cat = useCatalog();
   const [open, setOpen] = useState(false);
@@ -76,6 +79,13 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
     return new Map(all.map((e) => [e.id, e]));
   }, [cat, kind]);
   const toggle = (id: number): void => onChange(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id].slice(0, 500));
+  const move = (i: number, d: -1 | 1): void => {
+    const j = i + d;
+    if (j < 0 || j >= selected.length) return;
+    const next = [...selected];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    onChange(next);
+  };
   const classes: (ClassName | 'general')[] = kind === 'skills' ? [...CLASS_NAMES] : [...CLASS_NAMES, 'general'];
 
   return (
@@ -86,7 +96,32 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
           <p className="m-0 mt-0.5 text-[11.5px] text-ink-mute">{hint}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             {selected.length === 0 ? (
-              <span className="text-[11.5px] font-semibold text-good">Wszystkie</span>
+              <span className="text-[11.5px] font-semibold text-good">{ordered ? 'Nic nie wybrano' : 'Wszystkie'}</span>
+            ) : ordered ? (
+              <ol className="m-0 flex w-full list-none flex-col gap-1 p-0">
+                {selected.map((id, i) => {
+                  const e = names.get(id);
+                  const arrow = 'grid size-6 place-items-center rounded-[5px] text-[12px] text-ink-dim ring-1 ring-line hover:bg-row hover:text-ink disabled:opacity-30';
+                  return (
+                    <li key={id} className="flex items-center gap-2 rounded-[7px] bg-row/60 px-1.5 py-1">
+                      <span className="num w-5 text-right text-[11px] font-bold text-ink-mute">{i + 1}.</span>
+                      <span className="overflow-hidden rounded-[4px]">
+                        <GameIcon icon={e?.icon ?? null} name={e?.name ?? null} id={id} size={22} className="bg-row text-ink-dim" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">{e?.name ?? `#${id}`}</span>
+                      <button type="button" className={arrow} disabled={i === 0} aria-label={`Wyżej: ${e?.name ?? id}`} onClick={() => move(i, -1)}>
+                        ▲
+                      </button>
+                      <button type="button" className={arrow} disabled={i === selected.length - 1} aria-label={`Niżej: ${e?.name ?? id}`} onClick={() => move(i, 1)}>
+                        ▼
+                      </button>
+                      <button type="button" className={arrow} aria-label={`Usuń: ${e?.name ?? id}`} onClick={() => toggle(id)}>
+                        ✕
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
             ) : (
               selected.slice(0, 18).map((id) => {
                 const e = names.get(id);
@@ -294,6 +329,7 @@ export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
   boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
+  floaters: ['popups', 'stagger', 'boss'],
 };
 
 type Mode = 'live' | 'combat' | 'idle';
@@ -332,6 +368,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     cooldowns: <CooldownsFloater snap={view} />,
     boss: <BossFloater snap={view} />,
     stagger: <StaggerFloater snap={view} />,
+    popups: <PopupsFloater snap={view} popups={[]} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -405,5 +442,6 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   boss: 'HP bossa',
   summary: 'Podsumowanie walki',
   stagger: 'Stagger bossa',
+  popups: 'Powiadomienia o bufach',
   alerts: 'Alerty',
 };

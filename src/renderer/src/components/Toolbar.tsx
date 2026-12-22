@@ -20,6 +20,7 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   debuffs: { label: 'Debuffy', icon: 'M8 2v7M8 12v.01M3 14h10L8 2Z' },
   cooldowns: { label: 'Cooldowny', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M8 5v3.200l2.200 1.300' },
   stagger: { label: 'Stagger bossa', icon: 'M2 9.500h12v3H2ZM2 9.500h7v3H2ZM9.500 2.500 7 6h3L7.500 8.500' },
+  popups: { label: 'Powiadomienia o bufach', icon: 'M2.500 4h11v6h-6L4.500 12.500V10h-2ZM5 7h6' },
   summary: { label: 'Podsumowanie', icon: 'M3 2.500h10v11H3ZM5.500 5.500h5M5.500 8h5M5.500 10.500h3' },
 };
 
@@ -86,12 +87,13 @@ function ToolButton({ label, tip, active, lit, onClick, children, expanded }: {
 }
 
 /** Buffs, debuffs, the party's buffs and cooldowns sit under one button: a menu with their full names and switches. */
-const EFFECT_PANELS = ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'] as const satisfies readonly PanelId[];
+const EFFECT_PANELS = ['buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'popups'] as const satisfies readonly PanelId[];
 const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
   buffs: 'Twoje bufy',
   debuffs: 'Debuffy na bossie',
   partyBuffs: 'Bufy drużyny',
   cooldowns: 'Cooldowny umiejętności',
+  popups: 'Powiadomienia o bufach',
 };
 const ICON_BURGER = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 

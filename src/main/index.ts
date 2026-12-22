@@ -246,11 +246,16 @@ function main(): void {
   let quitting = false;
   let controlWin: BrowserWindow | null = null;
   if (!demoMode && shotPath === null) {
+    const size = settings().controlWindow;
+    // never larger than the screen it opens on (a size saved on a bigger monitor)
+    const area = screen.getPrimaryDisplay().workAreaSize;
     controlWin = new BrowserWindow({
-      width: 900,
-      height: 640,
-      minWidth: 720,
-      minHeight: 520,
+      width: Math.min(size.w, area.width),
+      height: Math.min(size.h, area.height),
+      minWidth: 760,
+      minHeight: 560,
+      resizable: true,
+      maximizable: true,
       title: 'Aion Assist',
       backgroundColor: '#141d27',
       autoHideMenuBar: true,
@@ -260,7 +265,26 @@ function main(): void {
     controlWin.removeMenu();
     controlWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     controlWin.webContents.on('will-navigate', (e) => e.preventDefault());
-    controlWin.once('ready-to-show', () => controlWin?.show());
+    controlWin.once('ready-to-show', () => {
+      if (size.maximized) controlWin?.maximize();
+      controlWin?.show();
+    });
+    // the size the user leaves it at is kept for the next start
+    const keepSize = (): void => {
+      if (!controlWin || controlWin.isDestroyed() || controlWin.isMinimized()) return;
+      const maximized = controlWin.isMaximized();
+      const [w, h] = maximized ? [size.w, size.h] : controlWin.getSize();
+      const next = { w: Math.max(600, Math.round(w ?? size.w)), h: Math.max(400, Math.round(h ?? size.h)), maximized };
+      const cur = store.data.settings.controlWindow;
+      if (cur.w === next.w && cur.h === next.h && cur.maximized === next.maximized) return;
+      store.data.settings.controlWindow = next;
+      size.w = next.w;
+      size.h = next.h;
+      store.saveSoon();
+    };
+    controlWin.on('resized', keepSize);
+    controlWin.on('maximize', keepSize);
+    controlWin.on('unmaximize', keepSize);
     controlWin.on('close', (e) => {
       if (quitting) return;
       e.preventDefault();

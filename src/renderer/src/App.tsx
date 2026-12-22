@@ -12,6 +12,7 @@ import { ViewContext } from './components/Panel';
 import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
+import { PopupsFloater, usePopups } from './components/popups';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
 
@@ -45,6 +46,7 @@ export function App() {
   const [mapOpen, setMapOpen] = useState(false);
   const alerts = useAlerts(snap);
   const summary = useFightSummary(snap);
+  const popups = usePopups(snap);
   const colors = snap?.settings.colors;
   useEffect(() => {
     // custom colours become CSS variables on the page root (class bars, your row, the "JA" tag)
@@ -123,6 +125,7 @@ export function App() {
         <TargetPanel snap={snap} />
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
+        <PopupsFloater snap={snap} popups={popups} />
         <AlertsFloater snap={snap} alerts={alerts} />
         <SummaryFloater snap={snap} summary={summary} />
         <BuffsFloater snap={snap} />
