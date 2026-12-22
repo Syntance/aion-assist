@@ -254,6 +254,17 @@ describe('decoders', () => {
     expect(decoder().decode(raw('2238 03 3648c700 02 e464'))).toEqual({ t: 'skillCharges', skill: 13_060_150, charges: 2, nextMs: 12_900 });
   });
 
+  it('decodes buff renewals: Bloodlust extended, Savage Fang started over (debug capture 2026-12-21)', () => {
+    const rec = (slot: string, id: number, ms: number, rest: string): Uint8Array => {
+      const b = Buffer.from('2b38935713' + slot + '00000000'.repeat(2) + rest, 'hex');
+      b.writeUInt32LE(id, 7);
+      b.writeInt32LE(ms, 11);
+      return new Uint8Array(b);
+    };
+    expect(decoder().decode(rec('9414', 130_000_011, 16_651, '00000000cd7eaa9aa2010000935701c659d10000a31a3c479f9c204700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2580, id: 130_000_011, durationMs: 16_651, restart: false });
+    expect(decoder().decode(rec('8e14', 137_700_071, 10_000, '000000002878aa9aa2010000935701f8dbcb000251863d47fc0f1f4700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2574, id: 137_700_071, durationMs: 10_000, restart: true });
+  });
+
   it('decodes live entity HP records (training dummy, debug capture 2026-11-12)', () => {
     // u64 format: current HP 119700, then 58631
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 94 d3 01 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 119_700, max: null });

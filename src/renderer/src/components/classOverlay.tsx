@@ -126,7 +126,8 @@ export const isLowHp = (m: Pick<PartyMemberView, 'cur' | 'max'>, pct: number): b
   return s !== null && m.cur !== null && m.cur > 0 && s * 100 <= pct;
 };
 
-const timeText = (ms: number, decimal: boolean): string => (decimal && ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.ceil(ms / 1000)}s`);
+export const secs = (ms: number, tenths: boolean): string => (tenths ? (ms / 1000).toFixed(1) : String(Math.ceil(ms / 1000)));
+const timeText = (ms: number, tenths: boolean): string => `${secs(ms, tenths)}s`;
 
 const GOLD = 'oklch(0.84 0.14 85)';
 const EMPTY_SEG = 'oklch(0.45 0.02 250 / 0.7)';
@@ -159,14 +160,15 @@ function Segments({ slots, stacks, active, accent, colors, full, gold, showEmpty
   );
 }
 
-function SecondRow({ cfg, second, accent }: { cfg: ClassOverlaySettings; second: OverlayView; accent: string }) {
+/** A smaller buff row: the second buff (with its stack segments) and each extra buff (stack count as ×N). */
+function SecondRow({ cfg, second, accent, id, slots, small = false }: { cfg: ClassOverlaySettings; second: OverlayView; accent: string; id: number; slots: number; small?: boolean }) {
   const active = second.leftMs !== null;
-  const size = Math.max(22, Math.round(cfg.size * 0.5));
-  const full = active && cfg.secondSlots > 0 && second.stacks >= cfg.secondSlots;
+  const size = Math.max(small ? 18 : 22, Math.round(cfg.size * (small ? 0.4 : 0.5)));
+  const full = active && slots > 0 && second.stacks >= slots;
   return (
     <div className={`flex items-center gap-2 transition-opacity duration-200 ${active ? '' : 'opacity-45'}`}>
       <span className="on-game-icon relative block shrink-0 overflow-hidden rounded-[6px]" style={{ width: size, height: size, boxShadow: `0 0 0 1px ${full && cfg.highlightMax ? GOLD : accent}` }}>
-        <GameIcon icon={second.icon} name={second.name} id={cfg.secondKey ?? 0} size={size} />
+        <GameIcon icon={second.icon} name={second.name} id={id} size={size} />
       </span>
       <span className="flex min-w-0 flex-col gap-1" style={{ width: cfg.size * 4 - size - 8 }}>
         <span className="flex items-baseline gap-2">
@@ -175,10 +177,11 @@ function SecondRow({ cfg, second, accent }: { cfg: ClassOverlaySettings; second:
               {second.name}
             </span>
           )}
-          <span className="on-game num ml-auto text-[14px] font-extrabold leading-none text-ink">{active && second.leftMs !== null ? timeText(second.leftMs, cfg.decimal) : ''}</span>
+          {slots === 0 && active && second.stacks > 1 && <span className="on-game num text-[11px] font-bold text-ink-dim">×{second.stacks}</span>}
+          <span className={`on-game num ml-auto ${small ? 'text-[12px]' : 'text-[14px]'} font-extrabold leading-none text-ink`}>{active && second.leftMs !== null ? timeText(second.leftMs, cfg.tenths) : ''}</span>
         </span>
-        {cfg.secondSlots > 0 && (
-          <Segments slots={cfg.secondSlots} stacks={second.stacks} active={active} accent={accent} colors={[]} full={full} gold={cfg.highlightMax} showEmpty={cfg.showEmpty} label={`Stacki ${second.name}`} height={5} />
+        {slots > 0 && (
+          <Segments slots={slots} stacks={second.stacks} active={active} accent={accent} colors={[]} full={full} gold={cfg.highlightMax} showEmpty={cfg.showEmpty} label={`Stacki ${second.name}`} height={5} />
         )}
       </span>
     </div>
@@ -218,7 +221,7 @@ function PartyMember({ cfg, m, horizontal }: { cfg: ClassOverlaySettings; m: Par
               <span className="on-game-icon block overflow-hidden rounded-[3px]" style={{ width: 16, height: 16 }}>
                 <GameIcon icon={e.icon} name={e.name} id={e.key} size={16} />
               </span>
-              {e.leftMs !== null && <span className="on-game num text-[10px] font-bold text-ink">{Math.ceil(e.leftMs / 1000)}</span>}
+              {e.leftMs !== null && <span className="on-game num text-[10px] font-bold text-ink">{secs(e.leftMs, cfg.tenths)}</span>}
             </span>
           ))}
         </span>
@@ -240,11 +243,13 @@ function PartyList({ cfg, members }: { cfg: ClassOverlaySettings; members: Party
 }
 
 /** Just the drawing, shared by the overlay on the game and the preview in the settings. */
-export function ClassOverlayView({ cls, cfg, main, second = null, party = [], skills, skillInfo }: {
+export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], party = [], skills, skillInfo }: {
   cls: ClassName;
   cfg: ClassOverlaySettings;
   main: OverlayView | null;
   second?: OverlayView | null;
+  /** The extra buffs, in the order of cfg.extraKeys. */
+  extras?: OverlayView[];
   party?: PartyMemberView[];
   skills: SkillState[];
   skillInfo: (skill: number) => { name: string | null; icon: string | null };
@@ -277,7 +282,7 @@ export function ClassOverlayView({ cls, cfg, main, second = null, party = [], sk
                 </span>
               )}
               <span className={`on-game num ml-auto font-extrabold leading-none ${expiring ? 'text-bad' : 'text-ink'}`} style={{ fontSize: Math.max(18, Math.round(size * 0.55)) }}>
-                {active && main.leftMs !== null ? timeText(main.leftMs, cfg.decimal) : ''}
+                {active && main.leftMs !== null ? timeText(main.leftMs, cfg.tenths) : ''}
               </span>
             </span>
             {cfg.stackSlots > 0 && (
@@ -291,7 +296,10 @@ export function ClassOverlayView({ cls, cfg, main, second = null, party = [], sk
           </span>
         </div>
       )}
-      {second && <SecondRow cfg={cfg} second={second} accent={accent} />}
+      {second && <SecondRow cfg={cfg} second={second} accent={accent} id={cfg.secondKey ?? 0} slots={cfg.secondSlots} />}
+      {extras.map((x, i) => (
+        <SecondRow key={cfg.extraKeys[i] ?? i} cfg={cfg} second={x} accent={accent} id={cfg.extraKeys[i] ?? 0} slots={0} small />
+      ))}
       {showSkills && (
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
           {skills.map(({ skill, cd }) => {
@@ -377,6 +385,7 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = cls ? classOverlayCfg(snap, cls) : DEFAULT_CLASS_OVERLAY;
   const buff = mainBuff(snap.effects.self, cfg);
   const buff2 = findBuff(snap.effects.self, cfg.secondKey);
+  const extraBuffs = cfg.extraKeys.map((k) => findBuff(snap.effects.self, k));
   const cat = useCatalog();
   const on = cls !== null && cfg.enabled;
   useMaxStackAlert(snap, on && cfg.alertMax, cfg, buff, cfg.stackSlots);
@@ -386,7 +395,7 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
   if (!cfg.enabled) return editMode ? <Hint snap={snap} text="Nakładka dla tej klasy jest wyłączona (Ustawienia → Nakładki klas)." /> : null;
   const party = cfg.party.show ? partyView(snap, cfg, cat) : [];
   // "hide when not active" never hides a party display that has members to show
-  const nothingOn = buff === null && buff2 === null && (cfg.mainKey !== null || cfg.secondKey !== null) && party.length === 0;
+  const nothingOn = buff === null && buff2 === null && extraBuffs.every((b) => b === null) && (cfg.mainKey !== null || cfg.secondKey !== null || cfg.extraKeys.length > 0) && party.length === 0;
   const hidden = (cfg.onlyInCombat && !inCombat) || (cfg.hideInactive && nothingOn);
   if (hidden && !editMode) return null;
   const known = new Map(snap.effects.known.map((k) => [skillBase(k.skill), k]));
@@ -397,6 +406,7 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
         cfg={cfg}
         main={buffView(buff, cfg.mainKey, cat, 'Główny buf')}
         second={buffView(buff2, cfg.secondKey, cat, 'Drugi buf')}
+        extras={cfg.extraKeys.flatMap((k, i) => buffView(extraBuffs[i] ?? null, k, cat, `#${k}`) ?? [])}
         party={party}
         skills={skillStates(snap.effects.cooldowns, cfg)}
         skillInfo={(skill) => {

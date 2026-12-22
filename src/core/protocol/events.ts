@@ -72,6 +72,8 @@ export type GameEvent =
   | { t: 'odyle'; snapshot: boolean; basic: number | null; charged: number | null }
   | { t: 'buffAdd'; target: number; slot: number; id: number; durationMs: number | null; caster: number }
   | { t: 'buffEnd'; target: number; slots: number[] }
+  /** An effect already running was renewed: it runs durationMs from now (restart) or from when it first started. */
+  | { t: 'buffRefresh'; target: number; slot: number; id: number; durationMs: number; restart: boolean }
   | { t: 'cooldownChange'; skill: number; leftMs: number }
   | { t: 'partyLeft' }
   | { t: 'abyssPoints'; points: number; limit: number }

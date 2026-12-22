@@ -162,6 +162,14 @@ export class EffectTracker {
     slots.set(slot, { id, caster, start: now, durationMs });
   }
 
+  /** A running effect was renewed: it now runs durationMs from now (restart) or from its first start. */
+  refresh(target: number, slot: number, id: number, durationMs: number, restart: boolean, now: number): void {
+    const b = this.buffs.get(target)?.get(slot);
+    if (!b || b.id !== id) return;
+    b.durationMs = durationMs;
+    if (restart) b.start = now;
+  }
+
   remove(target: number, slots: number[]): void {
     const held = this.buffs.get(target);
     if (!held) return;

@@ -34,6 +34,7 @@ export const OPCODE_NAMES = [
   'ticketUpdate',
   'buffAdd',
   'buffEnd',
+  'buffRefresh',
   'cooldownChange',
   'skillCharges',
 ] as const;
@@ -54,6 +55,8 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   buffAdd: 0x2a38,
   /** Effects taken off an entity, by slot. */
   buffEnd: 0x2c38,
+  /** A running effect got longer (a stack at the cap renews the others): `<target V> <u8> <slot V> <id u32> <duration ms i32>` (debug capture 2026-12-21). */
+  buffRefresh: 0x2b38,
   /** A cooldown cut or reset: skill and the time left. */
   cooldownChange: 0x4738,
   /** A charge of your skill came back: `<flags u8> <skill u32> <charges u8> [<ms V>]` (debug capture 2026-12-21). */

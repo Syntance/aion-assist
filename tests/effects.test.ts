@@ -190,3 +190,32 @@ describe('cooldowns and charges from the game', () => {
     expect(amb(43_000)).toMatchObject({ charges: 0, leftMs: 9750 });
   });
 });
+
+describe('buff renewals', () => {
+  it('a renewed stack counts down from its new end (Bloodlust at the cap)', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.add(1, 2580, 130_000_011, 6000, 1, 0);
+    t.add(1, 2588, 130_000_011, 6000, 1, 1000);
+    t.add(1, 2589, 130_000_011, 6000, 1, 2000);
+    // at the cap, a new hit renews all three: 6 s from now (4 s in) for each, counted from its own start
+    t.refresh(1, 2580, 130_000_011, 10_000, false, 4000);
+    t.refresh(1, 2588, 130_000_011, 9000, false, 4000);
+    t.refresh(1, 2589, 130_000_011, 8000, false, 4000);
+    const on = t.on(1, 4000);
+    expect(on).toHaveLength(3);
+    expect(on.map((b) => (b.durationMs ?? 0) - (4000 - b.start))).toEqual([6000, 6000, 6000]);
+    // a renewal for another effect in that slot changes nothing
+    t.refresh(1, 2580, 999, 50_000, false, 4000);
+    expect(t.on(1, 4000).find((b) => b.start === 0)?.durationMs).toBe(10_000);
+  });
+
+  it('a restarted effect counts its full time again from now (Savage Fang)', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.add(1, 2574, 137_700_071, 10_000, 1, 0);
+    t.refresh(1, 2574, 137_700_071, 10_000, true, 6500);
+    const b = t.on(1, 9000)[0];
+    expect((b?.durationMs ?? 0) - (9000 - (b?.start ?? 0))).toBe(7500);
+  });
+});

@@ -918,6 +918,9 @@ export class Engine {
       case 'buffEnd':
         this.effects.remove(ev.target, ev.slots);
         break;
+      case 'buffRefresh':
+        this.effects.refresh(ev.target, ev.slot, ev.id, ev.durationMs, ev.restart, now);
+        break;
       case 'skillCharges':
         this.effects.chargesChanged(baseSkill(ev.skill), ev.charges, ev.nextMs, now);
         this.dirty = true;

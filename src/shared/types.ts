@@ -320,7 +320,8 @@ export const classOverlaySchema = z.object({
   skillSize: z.number().int().min(20).max(64),
   /** Accent (name, segments, bar); null = the class colour. */
   color: hexColor.nullable(),
-  decimal: z.boolean(),
+  /** Seconds as 4.3s; off: whole seconds. (Replaced `decimal`, which only did it under 10 s and was off by default.) */
+  tenths: z.boolean().default(true),
   /** Gold frame when the stacks are full. */
   highlightMax: z.boolean(),
   /** The last seconds turn red. */
@@ -345,6 +346,8 @@ export const classOverlaySchema = z.object({
   /** A second buff in a small row (Insignia, Power of Judgment, Elemental Fusion, Hellfire...). */
   secondKey: z.number().int().nullable().default(null),
   secondSlots: z.number().int().min(0).max(10).default(0),
+  /** More buffs, each in its own small row under the second one. */
+  extraKeys: idList.default([]),
   alertSecondMax: z.boolean().default(false),
   /** Party HP (Cleric) and the chosen effects beside each member (Chanter). */
   party: z
@@ -369,7 +372,7 @@ export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   size: 56,
   skillSize: 30,
   color: null,
-  decimal: false,
+  tenths: true,
   highlightMax: true,
   expiringSec: 3,
   onlyInCombat: false,
@@ -385,6 +388,7 @@ export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   segmentColors: [],
   secondKey: null,
   secondSlots: 0,
+  extraKeys: [],
   alertSecondMax: false,
   party: { show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] },
 };

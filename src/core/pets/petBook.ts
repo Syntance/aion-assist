@@ -51,6 +51,11 @@ export interface PetBookOptions {
   sortMax?: () => boolean;
 }
 
+/** Which pet's souls a monster gives: PetTracker's table first, the game client's for what it lacks (above all dungeon monsters). */
+export function petForMonster(code: number): number | undefined {
+  return NPC_PETS[code]?.[0] ?? CLIENT_NPC_PETS[code];
+}
+
 export class PetBook {
   /** Set whenever persisted data changed; the host clears it after saving. */
   dirty = false;
@@ -157,7 +162,7 @@ export class PetBook {
         return true;
       case 'npc': {
         // PetTracker's table first; the game client's table covers what it lacks, above all the dungeon monsters
-        const pet = NPC_PETS[ev.code]?.[0] ?? CLIENT_NPC_PETS[ev.code];
+        const pet = petForMonster(ev.code);
         if (pet === undefined) {
           this.nearby.delete(ev.id);
           return false;

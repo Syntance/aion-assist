@@ -618,6 +618,30 @@ function decodeBuffAdd(p: Uint8Array): GameEvent | null {
   return { t: 'buffAdd', target, slot, id, durationMs: duration < 0 ? null : duration, caster };
 }
 
+/**
+ * `<target V> <u8> <slot V> <id u32> <duration ms i32> <4> <now u64> <caster V> <u8> <u32> <flags u8>`: like an add without its
+ * second byte. Flags 0x02: the effect starts over now (Savage Fang, 10 s again on every use). Without it the duration counts
+ * from the first start, so a 15 s buff renewed 1.65 s in reads 16651 (Bloodlust at 3 stacks). Debug capture 2026-12-21.
+ */
+function decodeBuffRefresh(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const target = r.varint();
+  r.u8();
+  const slot = r.varint();
+  const id = r.u32();
+  const duration = r.u32();
+  if (target <= 0 || id <= 0 || duration <= 0 || duration > 24 * 3_600_000) return null;
+  let restart = false;
+  if (r.remaining >= 12 + 2 + 1 + 4 + 1) {
+    r.skip(12);
+    r.varint();
+    r.u8();
+    r.u32();
+    restart = (r.u8() & 0x02) !== 0;
+  }
+  return { t: 'buffRefresh', target, slot, id, durationMs: duration, restart };
+}
+
 /** `<target varint> <count varint>`, then per effect `<u8> <slot varint> <u8>`. */
 function decodeBuffEnd(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
@@ -733,6 +757,7 @@ export class PacketDecoder {
     this.table.set(opcodes.partyList, decodePartyList);
     this.table.set(opcodes.buffAdd, decodeBuffAdd);
     this.table.set(opcodes.buffEnd, decodeBuffEnd);
+    this.table.set(opcodes.buffRefresh, decodeBuffRefresh);
     this.table.set(opcodes.cooldownChange, decodeCooldownChange);
     this.table.set(opcodes.skillCharges, decodeSkillCharges);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));

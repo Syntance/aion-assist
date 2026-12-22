@@ -24,7 +24,8 @@ import {
   type PanelId,
   type PlayerDetail,
 } from '@shared/types';
-import { PetBook } from '@core/pets/petBook';
+import { PetBook, petForMonster } from '@core/pets/petBook';
+import type { GameEvent } from '@core/protocol/events';
 import { fpsGroupState, grantFpsAccess, logOffWindows } from './fpsAccess';
 import { Logger } from './log';
 import { Updater } from './updater';
@@ -178,6 +179,23 @@ function main(): void {
     };
   };
   const knownDungeon = (mapId: number): boolean | null => (catalog.size === 0 ? null : catalog.dungeon(mapId) !== null);
+  /**
+   * Monsters with no pet in either table, once per code with the map they were on: after a game update this shows which
+   * new monsters the pet list is missing (2026-12-22: the user saw no pets in the new dungeons). Capped per run.
+   */
+  const unknownMonsters = new Set<number>();
+  let monsterMap: number | null = null;
+  const noteUnknownMonster = (ev: GameEvent): void => {
+    if (ev.t === 'mapLoad') {
+      monsterMap = ev.mapId;
+      log.info(`map: ${ev.mapId}${knownDungeon(ev.mapId) ? ' (dungeon)' : ''}`);
+      return;
+    }
+    if (ev.t !== 'npc' || ev.owner !== null || unknownMonsters.has(ev.code) || unknownMonsters.size >= 400) return;
+    if (petForMonster(ev.code) !== undefined) return;
+    unknownMonsters.add(ev.code);
+    log.info(`monster without pet: ${ev.code} ${npcName(ev.code) ?? '?'} map=${monsterMap ?? '?'}`);
+  };
   const fixHistory = (): void => {
     if (catalog.size > 0) history.normalize(isWorldNpc, knownDungeon);
   };
@@ -856,6 +874,7 @@ function main(): void {
         eventCounts.set(event.t, (eventCounts.get(event.t) ?? 0) + 1);
         engine.apply(event, now);
         pets.apply(event, now);
+        noteUnknownMonster(event);
         if (event.t === 'self' && event.name && !pets.hasCollection()) importPetTracker(); // first run: take what PetTracker already knows
         if (event.t === 'self' && event.name && currentFlow) {
           writeIdentity(userData, {

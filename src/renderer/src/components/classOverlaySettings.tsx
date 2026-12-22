@@ -94,6 +94,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
   };
   const main = sample(cfg.mainKey, cfg.stackSlots, 'Główny buf');
   const second = sample(cfg.secondKey, cfg.secondSlots, 'Drugi buf');
+  const extras = cfg.extraKeys.flatMap((k) => sample(k, 1, `#${k}`) ?? []);
   const party: PartyMemberView[] = cfg.party.show
     ? (snap.effects.partyHp.length > 0 ? partyView(snap, cfg, cat) : SAMPLE_PARTY_HP.map((m) => ({ ...m, effects: [] }))).map((m, i) => {
         if (m.effects.length > 0 || cfg.party.effects.length === 0 || i % 2 === 1) return m;
@@ -220,6 +221,15 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
                 onChange={(ids) => set({ secondKey: ids[0] ?? null })}
               />
               {cfg.secondKey === null && secondSuggest !== null && info.second && <Suggest name={info.second.name} onPick={() => set({ secondKey: secondSuggest })} />}
+              <CatalogPicker
+                title="Więcej bufów"
+                hint="Każdy w osobnym małym rzędzie pod drugim: ikona, nazwa, stacki (×N) i czas. Kolejność jak na liście."
+                kind="buffs"
+                ordered
+                selected={cfg.extraKeys}
+                defaultClass={cls}
+                onChange={(ids) => set({ extraKeys: ids.slice(0, 20) })}
+              />
               <Section title="Kiedy widać">
                 <Row title="Tylko w walce" hint="Poza walką nakładka się chowa.">
                   <Switch label="Tylko w walce" checked={cfg.onlyInCombat} onChange={(v) => set({ onlyInCombat: v })} />
@@ -336,8 +346,8 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
               <Row title="Pasek czasu">
                 <Switch label="Pokaż pasek czasu" checked={cfg.showBar} onChange={(v) => set({ showBar: v })} />
               </Row>
-              <Row title="Dziesiąte części sekundy" hint="Poniżej 10 s czas z ułamkiem, np. 4.3s.">
-                <Switch label="Czas z dziesiątymi" checked={cfg.decimal} onChange={(v) => set({ decimal: v })} />
+              <Row title="Dziesiąte części sekundy" hint="Czas jak 4.3s. Wyłączone: pełne sekundy.">
+                <Switch label="Czas z dziesiątymi" checked={cfg.tenths} onChange={(v) => set({ tenths: v })} />
               </Row>
               <Row title="Złota ramka przy pełnych stackach">
                 <Switch label="Złota ramka przy pełnych stackach" checked={cfg.highlightMax} onChange={(v) => set({ highlightMax: v })} />
@@ -407,7 +417,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
               <p className="m-0 text-center text-[12px] text-ink-dim">Wybierz bufy, umiejętności albo włącz drużynę.</p>
             ) : (
               <div style={{ zoom }}>
-                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} party={party} skills={skills} skillInfo={skillInfo} />
+                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} extras={extras} party={party} skills={skills} skillInfo={skillInfo} />
               </div>
             )}
           </div>

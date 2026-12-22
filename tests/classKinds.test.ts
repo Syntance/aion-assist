@@ -16,6 +16,8 @@ describe('class overlays per class', () => {
     const old = { enabled: true, mainKey: 1, skills: [], stackSlots: 3, size: 56, skillSize: 30, color: null, decimal: false, highlightMax: true, expiringSec: 3, onlyInCombat: false, hideInactive: false, showName: true, showBar: true, alertMax: false, alertSound: false, alertVoice: false };
     const cfg = classOverlaySchema.parse(old);
     expect(cfg).toMatchObject({ secondKey: null, combatHideSec: 10, showEmpty: true, party: { show: false, lowPct: 30 } });
+    // the old whole-seconds default gives way to tenths, and there are no extra buffs yet
+    expect(cfg).toMatchObject({ tenths: true, extraKeys: [] });
   });
 
   it("finds the class's own buff by name", () => {
