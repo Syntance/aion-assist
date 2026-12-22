@@ -73,16 +73,30 @@ export class EffectTracker {
 
   /** Charges as the game says them now, with the time to the next one. */
   private setCharges(skill: number, charges: number, nextMs: number | null, now: number): void {
-    this.maxSeen.set(skill, Math.max(this.maxSeen.get(skill) ?? 1, charges));
+    // one still coming back: it has at least one more than now
+    this.maxSeen.set(skill, Math.max(this.maxSeen.get(skill) ?? 1, nextMs !== null && nextMs > 0 ? charges + 1 : charges));
     if (nextMs !== null && nextMs > 0) this.chargeCd.set(skill, Math.max(this.chargeCd.get(skill) ?? 0, nextMs));
     this.charges.set(skill, { now: charges, refillAt: nextMs !== null && nextMs > 0 ? now + nextMs : null });
     this.running.delete(skill);
   }
 
-  /** A charge of your skill came back (the game says how many now and when the next one comes). */
-  /** charges null: only the time to the next one came, the count stays as it is now. */
+  /**
+   * The game's charge packet for your skill: how many now (null = not sent) and when the next one comes. A skill
+   * without charges gets it too: Swift Contract, whose cooldown the game sends again when its buff ends ("40 s left",
+   * no count). So only a skill seen with more than one charge (or one ready while another comes back) is counted as
+   * one with charges; for the others it is the time left of a plain cooldown.
+   */
   chargesChanged(skill: number, charges: number | null, nextMs: number | null, now: number): void {
-    this.setCharges(skill, charges ?? this.chargesAt(skill, now).now, nextMs, now);
+    const hasCharges = (this.maxSeen.get(skill) ?? 1) > 1 || (charges !== null && charges >= 1 && nextMs !== null && nextMs > 0) || (charges ?? 0) > 1;
+    if (hasCharges) {
+      this.setCharges(skill, charges ?? this.chargesAt(skill, now).now, nextMs, now);
+      return;
+    }
+    this.charges.delete(skill);
+    if (nextMs !== null && nextMs > 0 && (charges ?? 0) === 0) {
+      const run = this.running.get(skill);
+      this.running.set(skill, { at: run?.at ?? now, ends: now + nextMs });
+    } else this.running.delete(skill); // ready again
   }
 
   add(target: number, slot: number, id: number, durationMs: number | null, caster: number, now: number, expiresAt: number | null = null): void {

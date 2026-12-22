@@ -123,6 +123,8 @@ export interface EngineOptions {
   requestLookup?: (name: string, server: number | null) => boolean;
   /** How DPS is timed (the settings); default `own`. */
   dpsMode?: () => DpsMode;
+  /** A line for the app log: your skills' timers as the game sends them (to check cooldowns against the game). */
+  debugLog?: (text: string) => void;
 }
 
 interface Profile {
@@ -926,16 +928,19 @@ export class Engine {
         this.effects.refresh(ev.target, ev.slot, ev.id, ev.durationMs, ev.expiresAt);
         break;
       case 'skillCharges':
+        this.opts.debugLog?.(`cd charges ${ev.skill} n=${ev.charges ?? '-'} next=${ev.nextMs ?? '-'}`);
         this.effects.chargesChanged(baseSkill(ev.skill), ev.charges, ev.nextMs, now);
         this.dirty = true;
         break;
       case 'cooldownChange':
+        if (ev.leftMs <= 0 && this.effects.cooldowns(now).some((c) => c.skill === baseSkill(ev.skill))) this.opts.debugLog?.(`cd cut ${ev.skill} left=${ev.leftMs}`);
         this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
         break;
       case 'cast': {
         // only the press itself: its follow-up hits, clone attacks and passive procs would count one click many times
         if (ev.actor === this.selfId && isPressRecord(ev.skill, ev) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 250) {
           this.lastPress.set(baseSkill(ev.skill), now);
+          if ((ev.cdMs ?? 0) >= 3000 || ev.nextMs !== undefined) this.opts.debugLog?.(`cd press ${ev.skill} cd=${ev.cdMs ?? '-'} n=${ev.charges ?? '-'} next=${ev.nextMs ?? '-'}`);
           this.effects.cast(baseSkill(ev.skill), now, { cdMs: ev.cdMs, charges: ev.charges, nextMs: ev.nextMs });
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
           if (this.casts.length > 80) this.casts.shift();

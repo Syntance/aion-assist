@@ -138,6 +138,19 @@ describe('cooldowns and charges from the game', () => {
     expect(t.cooldowns(100_000)).toEqual([{ skill: 13_390_000, leftMs: 7900, totalMs: 47_900 }]);
   });
 
+  it('a charge packet for a skill without charges is the time left of its cooldown (Swift Contract after its buff)', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.cast(13_390_000, 0, { cdMs: 60_000 });
+    t.chargesChanged(13_390_000, null, 40_000, 20_000); // the buff ended: 40 s left, no count
+    expect(t.cooldowns(30_000)).toEqual([{ skill: 13_390_000, leftMs: 30_000, totalMs: 60_000 }]);
+    t.chargesChanged(13_390_000, 1, null, 60_000); // ready
+    expect(t.cooldowns(60_001)).toEqual([]);
+    // a real skill with charges still counts charges: one ready while the next comes back
+    t.chargesChanged(13_060_000, 1, 9000, 0);
+    expect(t.cooldowns(1000).find((c) => c.skill === 13_060_000)).toMatchObject({ charges: 1, maxCharges: 2 });
+  });
+
   it('follows the charges the game sends (Ambush, 3 of 12.9 s)', async () => {
     const { EffectTracker } = await import('../src/core/engine/effects');
     const t = new EffectTracker({});

@@ -206,6 +206,7 @@ function main(): void {
     knownDungeon,
     fightIdleMs: () => settings().fightIdleSec * 1000,
     dpsMode: () => settings().dpsMode,
+    debugLog: (text) => log.info(text),
     pvpIdleMs: () => settings().pvpIdleSec * 1000,
     bossOnly: () => settings().historyBossOnly,
     npcName,
