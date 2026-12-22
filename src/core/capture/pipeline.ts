@@ -154,9 +154,10 @@ export class CapturePipeline {
     const framer = new StreamFramer((payload) => {
       this.onRaw?.('s2c', payload);
       if (this.onTicket && payload.length >= 2 && payload[1] === 0x61 && (payload[0] === 0x0b || payload[0] === 0x0c)) this.onTicket(payload);
-      const event = this.decoder.decode(payload);
-      if (event?.t === 'heartbeat') delay.onHeartbeat(event.clock, this.now);
-      if (event) this.onEvent(event);
+      for (const event of this.decoder.decodeAll(payload)) {
+        if (event.t === 'heartbeat') delay.onHeartbeat(event.clock, this.now);
+        this.onEvent(event);
+      }
       for (const embedded of this.decoder.embeddedPlayers(payload)) this.onEvent(embedded);
       for (const embedded of this.decoder.embeddedNpcs(payload)) this.onEvent(embedded);
     });

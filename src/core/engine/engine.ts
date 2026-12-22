@@ -2,7 +2,7 @@ import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
 import { dpsSeconds } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
-import { baseSkill, buffSkill, EffectTracker, isSkillPress, type SkillSetup } from './effects';
+import { baseSkill, buffSkill, EffectTracker, isPressRecord, type SkillSetup } from './effects';
 import {
   classFromCode,
   classFromSkill,
@@ -913,13 +913,13 @@ export class Engine {
         if (this.summonOwners.size > 400) this.summonOwners.delete(this.summonOwners.keys().next().value as number);
         break;
       case 'buffAdd':
-        this.effects.add(ev.target, ev.slot, ev.id, ev.durationMs, ev.caster, now);
+        this.effects.add(ev.target, ev.slot, ev.id, ev.durationMs, ev.caster, now, ev.expiresAt);
         break;
       case 'buffEnd':
         this.effects.remove(ev.target, ev.slots);
         break;
       case 'buffRefresh':
-        this.effects.refresh(ev.target, ev.slot, ev.id, ev.durationMs, ev.restart, now);
+        this.effects.refresh(ev.target, ev.slot, ev.id, ev.durationMs, ev.expiresAt);
         break;
       case 'skillCharges':
         this.effects.chargesChanged(baseSkill(ev.skill), ev.charges, ev.nextMs, now);
@@ -930,7 +930,7 @@ export class Engine {
         break;
       case 'cast': {
         // only the press itself: its follow-up hits, clone attacks and passive procs would count one click many times
-        if (ev.actor === this.selfId && isSkillPress(ev.skill) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 250) {
+        if (ev.actor === this.selfId && isPressRecord(ev.skill, ev) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 250) {
           this.lastPress.set(baseSkill(ev.skill), now);
           this.effects.cast(baseSkill(ev.skill), now, { cdMs: ev.cdMs, charges: ev.charges, nextMs: ev.nextMs });
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });

@@ -61,7 +61,8 @@ export type GameEvent =
    */
   | { t: 'cast'; actor: number; skill: number; kind: number; cdMs?: number; charges?: number; nextMs?: number }
   /** A charge of your skill came back: charges now and ms to the next one (null = full). */
-  | { t: 'skillCharges'; skill: number; charges: number; nextMs: number | null }
+  /** charges null: the packet gave only the time to the next one. */
+  | { t: 'skillCharges'; skill: number; charges: number | null; nextMs: number | null }
   /** `owner`: the player entity that summoned it (spirits, summons), null for an ordinary NPC. */
   | { t: 'npc'; id: number; code: number; owner?: number | null }
   | { t: 'petSnapshot'; equipped: number; ranks: Record<number, number>; souls: Record<number, number> }
@@ -70,10 +71,11 @@ export type GameEvent =
   | { t: 'petRank'; pet: number; rank: number }
   /** Odyle energy: basic and charged (bonus) balance; `snapshot` = the full list at login, so a missing pool means 0. */
   | { t: 'odyle'; snapshot: boolean; basic: number | null; charged: number | null }
-  | { t: 'buffAdd'; target: number; slot: number; id: number; durationMs: number | null; caster: number }
+  /** expiresAt: when it ends on the server clock (epoch ms), null if it carries none. */
+  | { t: 'buffAdd'; target: number; slot: number; id: number; durationMs: number | null; caster: number; expiresAt: number | null }
   | { t: 'buffEnd'; target: number; slots: number[] }
-  /** An effect already running was renewed: it runs durationMs from now (restart) or from when it first started. */
-  | { t: 'buffRefresh'; target: number; slot: number; id: number; durationMs: number; restart: boolean }
+  /** An effect already running was renewed: it now ends at expiresAt on the server clock; durationMs counts from its first start. */
+  | { t: 'buffRefresh'; target: number; slot: number; id: number; durationMs: number; expiresAt: number | null }
   | { t: 'cooldownChange'; skill: number; leftMs: number }
   | { t: 'partyLeft' }
   | { t: 'abyssPoints'; points: number; limit: number }

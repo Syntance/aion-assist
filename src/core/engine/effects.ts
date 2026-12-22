@@ -15,6 +15,8 @@ export interface BuffState {
   start: number;
   /** null = no end (a passive or a stance). */
   durationMs: number | null;
+  /** Its end on the server clock, when the game gave one: a renewal moves the end by as much as this moves. */
+  expiresAt?: number | null;
 }
 
 /** Skill id the buff comes from (its base id, as the skill names are keyed), or null for effects that are not skills (food, potions). */
@@ -34,6 +36,17 @@ export const baseSkill = (skill: number): number => Math.floor(skill / 10_000) *
  * Checked on the debug captures of every class, 2026-11 / 12.
  */
 export const isSkillPress = (skill: number): boolean => skill % 10 === 0 && Math.floor(skill / 10_000) % 100 < 70;
+
+/**
+ * A press, also of a skill variant whose id does not end in 0: the game gives its cooldown in the cast record
+ * (13220131 12.9 s, 15061253 27.9 s, 17150001 54.9 s in the debug captures; the way NotMeter tells a press, 2026-12-22).
+ * Under 1 s is a follow-up hit's step (17150342 0.6 s), not a cooldown. Items (7-digit ids) are not skills.
+ */
+export function isPressRecord(skill: number, timer: { cdMs?: number; nextMs?: number }): boolean {
+  if (isSkillPress(skill)) return true;
+  if (skill < 10_000_000 || Math.floor(skill / 10_000) % 100 >= 70) return false;
+  return (timer.cdMs ?? 0) >= 1000 || (timer.nextMs ?? 0) >= 1000;
+}
 
 /** Cooldowns shorter than this are not worth a timer (fillers, skills with charges). */
 export const MIN_COOLDOWN_MS = 3000;
@@ -152,22 +165,27 @@ export class EffectTracker {
   }
 
   /** A charge of your skill came back (the game says how many now and when the next one comes). */
-  chargesChanged(skill: number, charges: number, nextMs: number | null, now: number): void {
-    this.setCharges(skill, charges, nextMs, now);
+  /** charges null: only the time to the next one came, the count stays as it is now. */
+  chargesChanged(skill: number, charges: number | null, nextMs: number | null, now: number): void {
+    this.setCharges(skill, charges ?? this.chargesAt(skill, this.maxFor(skill), now).now, nextMs, now);
   }
 
-  add(target: number, slot: number, id: number, durationMs: number | null, caster: number, now: number): void {
+  add(target: number, slot: number, id: number, durationMs: number | null, caster: number, now: number, expiresAt: number | null = null): void {
     let slots = this.buffs.get(target);
     if (!slots) this.buffs.set(target, (slots = new Map()));
-    slots.set(slot, { id, caster, start: now, durationMs });
+    slots.set(slot, { id, caster, start: now, durationMs, expiresAt });
   }
 
-  /** A running effect was renewed: it now runs durationMs from now (restart) or from its first start. */
-  refresh(target: number, slot: number, id: number, durationMs: number, restart: boolean, now: number): void {
+  /**
+   * A running effect was renewed. With both server end times its end moves by their difference (no clock sync needed);
+   * without them durationMs counts from its first start.
+   */
+  refresh(target: number, slot: number, id: number, durationMs: number, expiresAt: number | null): void {
     const b = this.buffs.get(target)?.get(slot);
     if (!b || b.id !== id) return;
-    b.durationMs = durationMs;
-    if (restart) b.start = now;
+    if (b.expiresAt && expiresAt && b.durationMs !== null) b.durationMs = Math.max(0, b.durationMs + (expiresAt - b.expiresAt));
+    else b.durationMs = durationMs;
+    b.expiresAt = expiresAt;
   }
 
   remove(target: number, slots: number[]): void {

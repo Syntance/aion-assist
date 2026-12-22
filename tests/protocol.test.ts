@@ -256,13 +256,13 @@ describe('decoders', () => {
 
   it('decodes buff renewals: Bloodlust extended, Savage Fang started over (debug capture 2026-12-21)', () => {
     const rec = (slot: string, id: number, ms: number, rest: string): Uint8Array => {
-      const b = Buffer.from('2b38935713' + slot + '00000000'.repeat(2) + rest, 'hex');
+      const b = Buffer.from('2b38935713' + slot + '00000000'.repeat(2) + rest + '00', 'hex');
       b.writeUInt32LE(id, 7);
       b.writeInt32LE(ms, 11);
       return new Uint8Array(b);
     };
-    expect(decoder().decode(rec('9414', 130_000_011, 16_651, '00000000cd7eaa9aa2010000935701c659d10000a31a3c479f9c204700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2580, id: 130_000_011, durationMs: 16_651, restart: false });
-    expect(decoder().decode(rec('8e14', 137_700_071, 10_000, '000000002878aa9aa2010000935701f8dbcb000251863d47fc0f1f4700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2574, id: 137_700_071, durationMs: 10_000, restart: true });
+    expect(decoder().decode(rec('9414', 130_000_011, 16_651, '00000000cd7eaa9aa2010000935701c659d10000a31a3c479f9c204700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2580, id: 130_000_011, durationMs: 16_651, expiresAt: 0x01a29aaa7ecd });
+    expect(decoder().decode(rec('8e14', 137_700_071, 10_000, '000000002878aa9aa2010000935701f8dbcb000251863d47fc0f1f4700d29046'))).toEqual({ t: 'buffRefresh', target: 11_155, slot: 2574, id: 137_700_071, durationMs: 10_000, expiresAt: 0x01a29aaa7828 });
   });
 
   it('decodes live entity HP records (training dummy, debug capture 2026-11-12)', () => {

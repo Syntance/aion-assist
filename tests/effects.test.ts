@@ -7,25 +7,37 @@ const hex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.repla
 const decoder = (): PacketDecoder => new PacketDecoder(DEFAULT_OPCODES);
 
 describe('buff and cooldown packets (debug capture 2026-11-19)', () => {
-  it('decodes an effect put on an entity: target, slot, id, duration and caster', () => {
-    // 2A38, target 8784, slot 430, effect 143800101, 15000 ms, start time, caster 8784
-    const ev = decoder().decode(hex('2A38 D044 01 13 AE03 25379208 983A0000 00000000 8B30C0F5A1010000 D044 05'));
-    expect(ev).toMatchObject({ t: 'buffAdd', target: 8784, slot: 430, id: 143800101, caster: 8784 });
+  it('decodes an effect put on an entity: target, slot, id, duration, server end and caster', () => {
+    // debug capture 2026-12-21: Savage Fang on you (11155), slot 2574, 10 s, caster you, level 1, source skill, not removing, 12 more bytes
+    const ev = decoder().decode(hex('2A38 9357 01 13 8E14 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 00 BBFD3C4747391F4700D29046'));
+    expect(ev).toEqual({ t: 'buffAdd', target: 11_155, slot: 2574, id: 137_700_071, durationMs: 10_000, caster: 11_155, expiresAt: 0x01a29aaa5e92 });
+  });
+
+  it('reads every effect of a packet, and one marked removing as ended', () => {
+    const one = '13 8E14 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 00 BBFD3C4747391F4700D29046';
+    const gone = '13 9014 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 01 BBFD3C4747391F4700D29046';
+    const evs = decoder().decodeAll(hex(`2A38 9357 02 ${one} ${gone}`));
+    expect(evs.map((e) => e.t)).toEqual(['buffAdd', 'buffEnd']);
+    expect(evs[1]).toEqual({ t: 'buffEnd', target: 11_155, slots: [2576] });
   });
 
   it('reads -1 as an effect without an end', () => {
-    const ev = decoder().decode(hex('2A38 BC46 01 11 01 EB2E0000 FFFFFFFF 8075D52ABB030000 BC46 01'));
+    const ev = decoder().decode(hex('2A38 BC46 01 11 01 EB2E0000 FFFFFFFFFFFFFFFF 0000000000000000 BC46 01 00 000000000000000000000000'));
     expect(ev).toMatchObject({ t: 'buffAdd', target: 9020, slot: 1, id: 12011, durationMs: null });
   });
 
   it('decodes effects taken off by slot, one or many', () => {
     expect(decoder().decode(hex('2C38 F6E501 01 00 8420 01'))).toEqual({ t: 'buffEnd', target: 29430, slots: [4100] });
     expect(decoder().decode(hex('2C38 BC46 02 00 08 05 00 10 05'))).toEqual({ t: 'buffEnd', target: 9020, slots: [8, 16] });
+    // with the optional fields (debug capture 2026-12-21): both slots, not just the first
+    expect(decoder().decode(hex('2C38 9357 02 07 9C14 0B 9357 3E62C800 22D6424E 07 9414 0B 9357 3E62C800 22D6424E'))).toEqual({ t: 'buffEnd', target: 11_155, slots: [2588, 2580] });
   });
 
   it('decodes a cut cooldown: skill and time left', () => {
     expect(decoder().decode(hex('4738 01 1059C800 A01F'))).toEqual({ t: 'cooldownChange', skill: 13_130_000, leftMs: 4000 });
     expect(decoder().decode(hex('4738 01 1059C800 00'))).toEqual({ t: 'cooldownChange', skill: 13_130_000, leftMs: 0 });
+    // several in one packet
+    expect(decoder().decodeAll(hex('4738 02 1059C800 A01F 1059C800 00'))).toHaveLength(2);
   });
 });
 
@@ -192,30 +204,56 @@ describe('cooldowns and charges from the game', () => {
 });
 
 describe('buff renewals', () => {
-  it('a renewed stack counts down from its new end (Bloodlust at the cap)', async () => {
+  // the server clock runs ahead of ours by E; only differences between its times are used
+  const E = 1_766_400_000_000;
+
+  it('a renewal moves the end by as much as the server end moved (Bloodlust at the cap)', async () => {
     const { EffectTracker } = await import('../src/core/engine/effects');
     const t = new EffectTracker({});
-    t.add(1, 2580, 130_000_011, 6000, 1, 0);
-    t.add(1, 2588, 130_000_011, 6000, 1, 1000);
-    t.add(1, 2589, 130_000_011, 6000, 1, 2000);
-    // at the cap, a new hit renews all three: 6 s from now (4 s in) for each, counted from its own start
-    t.refresh(1, 2580, 130_000_011, 10_000, false, 4000);
-    t.refresh(1, 2588, 130_000_011, 9000, false, 4000);
-    t.refresh(1, 2589, 130_000_011, 8000, false, 4000);
+    t.add(1, 2580, 130_000_011, 6000, 1, 0, E + 6000);
+    t.add(1, 2588, 130_000_011, 6000, 1, 1000, E + 7000);
+    t.add(1, 2589, 130_000_011, 6000, 1, 2000, E + 8000);
+    // at the cap a new hit renews all three to end 6 s from now (4 s in); the duration field counts from each one's start
+    t.refresh(1, 2580, 130_000_011, 10_000, E + 10_000);
+    t.refresh(1, 2588, 130_000_011, 9000, E + 10_000);
+    t.refresh(1, 2589, 130_000_011, 8000, E + 10_000);
     const on = t.on(1, 4000);
     expect(on).toHaveLength(3);
     expect(on.map((b) => (b.durationMs ?? 0) - (4000 - b.start))).toEqual([6000, 6000, 6000]);
     // a renewal for another effect in that slot changes nothing
-    t.refresh(1, 2580, 999, 50_000, false, 4000);
+    t.refresh(1, 2580, 999, 50_000, E + 60_000);
     expect(t.on(1, 4000).find((b) => b.start === 0)?.durationMs).toBe(10_000);
   });
 
-  it('a restarted effect counts its full time again from now (Savage Fang)', async () => {
+  it('a renewal that starts it over counts the full time again from now (Savage Fang)', async () => {
     const { EffectTracker } = await import('../src/core/engine/effects');
     const t = new EffectTracker({});
-    t.add(1, 2574, 137_700_071, 10_000, 1, 0);
-    t.refresh(1, 2574, 137_700_071, 10_000, true, 6500);
+    t.add(1, 2574, 137_700_071, 10_000, 1, 0, E + 10_000);
+    t.refresh(1, 2574, 137_700_071, 10_000, E + 16_500);
     const b = t.on(1, 9000)[0];
     expect((b?.durationMs ?? 0) - (9000 - (b?.start ?? 0))).toBe(7500);
+  });
+
+  it('without server times the duration counts from the first start', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.add(1, 5, 130_000_011, 15_000, 1, 0);
+    t.refresh(1, 5, 130_000_011, 16_651, null);
+    expect(t.on(1, 0)[0]?.durationMs).toBe(16_651);
+  });
+});
+
+describe('press records', () => {
+  it('takes a skill variant as a press when the game gives it a cooldown', async () => {
+    const { isPressRecord } = await import('../src/core/engine/effects');
+    expect(isPressRecord(13_060_000, {})).toBe(true);
+    expect(isPressRecord(13_220_131, { cdMs: 12_900 })).toBe(true);
+    expect(isPressRecord(17_150_001, { cdMs: 54_900 })).toBe(true);
+    // a follow-up hit: no cooldown, or only a step under 1 s
+    expect(isPressRecord(13_310_047, { cdMs: 0 })).toBe(false);
+    expect(isPressRecord(17_150_342, { cdMs: 600 })).toBe(false);
+    // passives and items never
+    expect(isPressRecord(13_720_011, { cdMs: 5000 })).toBe(false);
+    expect(isPressRecord(1_802_170, { cdMs: 30_000 })).toBe(false);
   });
 });

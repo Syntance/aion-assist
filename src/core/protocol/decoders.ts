@@ -77,51 +77,63 @@ function decodeDamage(p: Uint8Array): GameEvent | null {
 }
 
 /**
- * `<actor V> <flags V> <skill u32> <seq u8> <kind u8> <target V> <place: 16 bytes if kind 2, else 4> <V> <u8 01> <timer>`.
- * The timer is the game's own cooldown of that press (debug captures 2026-12-21, checked to the millisecond against the
- * charge packets): flags without 0x08 -> `<cooldown ms V>` (0 = none); with 0x08 (a skill with charges) ->
- * `<V 0> [<charges left u8> if flags & 0x04] <ms to the next charge V>`.
+ * `<actor V> <flags u8> <skill u32> <seq u8> [<u8> if flags & 1] <kind u8> <target V> [<u32> if kind & 1] <u32> [<12 bytes> if kind & 2]
+ * <V> <u8> [<V> if flags & 2] <cooldown ms V> [<charges left u8> if flags & 4] [<ms to the next charge V> if flags & 8]
+ * [<u8> if flags & 0x10] [<count V>, then <V> <12 bytes> each, if flags & 0x20]`. The cooldown is the game's own for that press,
+ * reduction included (checked to the millisecond against the charge packets, debug captures 2026-12-21); a skill with
+ * charges (flags & 8) gives the time to its next charge instead. Field order as the NotMeter reader has it (2026-12-22).
  */
 function decodeCast(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const actor = r.varint();
-  const flags = r.varint();
-  const skill = r.u32();
-  if (actor < MIN_ENTITY_ID || skill < 1_000_000 || skill > 99_999_999) return null;
-  const kind = p.length > r.pos + 1 ? (p[r.pos + 1] ?? 2) : 2;
-  return { t: 'cast', actor, skill, kind, ...castTimer(r, flags, kind) };
-}
-
-function castTimer(r: Reader, flags: number, kind: number): { cdMs?: number; charges?: number; nextMs?: number } {
-  try {
-    r.u8();
-    r.u8();
-    r.varint();
-    r.skip(kind === 2 ? 16 : 4);
-    r.varint();
-    if (r.u8() !== 0x01) return {};
-    if ((flags & 0x08) === 0) {
-      const cdMs = r.varint();
-      return r.remaining === 0 && cdMs <= 30 * 60_000 ? { cdMs } : {};
-    }
-    if (r.varint() !== 0) return {};
-    const charges = (flags & 0x04) !== 0 ? r.u8() : 0;
-    const nextMs = r.varint();
-    return r.remaining === 0 && charges <= 20 && nextMs <= 30 * 60_000 ? { charges, nextMs } : {};
-  } catch {
-    return {}; // a shorter record: no timer
-  }
-}
-
-/** Charges of your skill changed (one came back): `<flags u8> <skill u32> <charges u8> [<ms to the next V> if flags & 0x02]`. */
-function decodeSkillCharges(p: Uint8Array): GameEvent | null {
-  const r = new Reader(p, 2);
-  if (r.remaining < 6) return null;
   const flags = r.u8();
   const skill = r.u32();
-  const charges = r.u8();
-  const nextMs = (flags & 0x02) !== 0 && r.remaining > 0 ? r.varint() : null;
-  if (skill < 10_000_000 || skill > 99_999_999 || charges > 20 || (nextMs !== null && nextMs > 30 * 60_000)) return null;
+  if (actor < MIN_ENTITY_ID || skill < 1_000_000 || skill > 99_999_999 || (flags & 0xc0) !== 0) return null;
+  let kind = 2;
+  let timer: { cdMs?: number; charges?: number; nextMs?: number } = {};
+  try {
+    r.u8();
+    if ((flags & 0x01) !== 0) r.u8();
+    kind = r.u8();
+    if ((kind & 0xfc) !== 0) return { t: 'cast', actor, skill, kind };
+    r.varint();
+    if ((kind & 0x01) !== 0) r.u32();
+    r.u32();
+    if ((kind & 0x02) !== 0) r.skip(12);
+    r.varint();
+    r.u8();
+    if ((flags & 0x02) !== 0) r.varint();
+    const cdMs = r.varint();
+    const charges = (flags & 0x04) !== 0 ? r.u8() : 0;
+    const nextMs = (flags & 0x08) !== 0 ? r.varint() : null;
+    if ((flags & 0x10) !== 0) r.u8();
+    if ((flags & 0x20) !== 0) {
+      const n = r.varint();
+      for (let i = 0; i < n && i < 13; i++) {
+        r.varint();
+        r.skip(12);
+      }
+    }
+    if (r.remaining === 0) {
+      if (nextMs !== null) {
+        if (charges <= 20 && nextMs <= 30 * 60_000) timer = { charges, nextMs };
+      } else if (cdMs <= 30 * 60_000) timer = { cdMs };
+    }
+  } catch {
+    // a shorter record: no timer
+  }
+  return { t: 'cast', actor, skill, kind, ...timer };
+}
+
+/** Charges of your skill changed (one came back): `<flags u8> <skill u32> [<charges u8> if flags & 1] [<ms to the next V> if flags & 2]`. */
+function decodeSkillCharges(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const flags = r.u8();
+  if ((flags & 0xfc) !== 0) return null;
+  const skill = r.u32();
+  const charges = (flags & 0x01) !== 0 ? r.u8() : null;
+  const nextMs = (flags & 0x02) !== 0 ? r.varint() : null;
+  if (skill < 10_000_000 || skill > 99_999_999 || (charges ?? 0) > 20 || (nextMs !== null && nextMs > 30 * 60_000)) return null;
   return { t: 'skillCharges', skill, charges, nextMs };
 }
 
@@ -598,74 +610,107 @@ function partyListHeader(
   return { title, leaderId: peekU32(p, at), dungeonId: dungeon > 0 && dungeon < 10_000_000 ? dungeon : null };
 }
 
-/** `<target varint> <u8> <u8 flags> <slot varint> <effect id u32> <duration ms i32, -1 = no end> ... <caster varint after the start time>`. */
-function decodeBuffAdd(p: Uint8Array): GameEvent | null {
-  const r = new Reader(p, 2);
-  const target = r.varint();
-  r.u8();
-  r.u8();
-  const slot = r.varint();
-  const id = r.u32();
-  const raw = r.u32();
-  const duration = raw > 0x7fffffff ? raw - 0x1_0000_0000 : raw;
-  if (target <= 0 || id <= 0 || duration < -1 || duration > 24 * 3_600_000) return null;
-  // 4 bytes, the start time (u64 epoch ms), then the caster
-  let caster = 0;
-  if (r.remaining >= 12 + 1) {
-    r.skip(12);
-    caster = r.varint();
-  }
-  return { t: 'buffAdd', target, slot, id, durationMs: duration < 0 ? null : duration, caster };
+/** A signed 64-bit field as a number (durations: -1 = no end; server times in epoch ms). */
+function i64(r: Reader): number {
+  const lo = r.u32();
+  const hi = r.u32();
+  return hi === 0xffffffff ? lo - 0x1_0000_0000 : hi * 0x1_0000_0000 + lo;
+}
+
+interface EffectRecord {
+  slot: number;
+  id: number;
+  /** Full length, or -1 for no end. */
+  durationMs: number;
+  /** Server clock (epoch ms) when it ends; 0 when it has none. */
+  expiresAt: number;
+  caster: number;
+  removing: boolean;
 }
 
 /**
- * `<target V> <u8> <slot V> <id u32> <duration ms i32> <4> <now u64> <caster V> <u8> <u32> <flags u8>`: like an add without its
- * second byte. Flags 0x02: the effect starts over now (Savage Fang, 10 s again on every use). Without it the duration counts
- * from the first start, so a 15 s buff renewed 1.65 s in reads 16651 (Bloodlust at 3 stacks). Debug capture 2026-12-21.
+ * One effect: `<flags u8> <slot V> <id u32> <duration ms i64> <ends at, server epoch ms i64> [<caster V> if flags & 1] <level u8>
+ * [<source skill u32> if & 2] <removing u8> [<V> if & 4] [<u32> if & 8] [<12 bytes> if & 0x10]`. Higher flag bits are unknown.
+ * Field order as the NotMeter reader has it (2026-12-22), checked against our captures.
+ */
+function readEffect(r: Reader): EffectRecord {
+  const flags = r.u8();
+  if ((flags & 0xe0) !== 0) throw new DecodeError('effect flags');
+  const slot = r.varint();
+  const id = r.u32();
+  const durationMs = i64(r);
+  const expiresAt = i64(r);
+  const caster = (flags & 0x01) !== 0 ? r.varint() : 0;
+  r.u8();
+  if ((flags & 0x02) !== 0) r.u32();
+  const removing = r.u8() !== 0;
+  if ((flags & 0x04) !== 0) r.varint();
+  if ((flags & 0x08) !== 0) r.u32();
+  if ((flags & 0x10) !== 0) r.skip(12);
+  return { slot, id, durationMs, expiresAt: expiresAt > 0 && expiresAt < 253_402_300_800_000 ? expiresAt : 0, caster, removing };
+}
+
+/** `<target V> <count V>`, then that many effects (one packet can carry several). An effect marked removing ends. */
+function decodeBuffAdd(p: Uint8Array): GameEvent[] | null {
+  const r = new Reader(p, 2);
+  const target = r.varint();
+  const count = r.varint();
+  if (target <= 0 || count < 1 || count > 23) return null;
+  const out: GameEvent[] = [];
+  const ended: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const e = readEffect(r);
+    if (e.id <= 0 || e.durationMs < -1 || e.durationMs > 24 * 3_600_000) continue;
+    if (e.removing) ended.push(e.slot);
+    else out.push({ t: 'buffAdd', target, slot: e.slot, id: e.id, durationMs: e.durationMs < 0 ? null : e.durationMs, caster: e.caster, expiresAt: e.expiresAt || null });
+  }
+  if (ended.length > 0) out.push({ t: 'buffEnd', target, slots: ended });
+  return out.length > 0 ? out : null;
+}
+
+/**
+ * `<target V> <effect> <u8>`: a running effect was renewed. Its end on the server clock moves (Bloodlust at full stacks
+ * extends every stack, Savage Fang starts over); the duration field counts from its first start.
  */
 function decodeBuffRefresh(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const target = r.varint();
-  r.u8();
-  const slot = r.varint();
-  const id = r.u32();
-  const duration = r.u32();
-  if (target <= 0 || id <= 0 || duration <= 0 || duration > 24 * 3_600_000) return null;
-  let restart = false;
-  if (r.remaining >= 12 + 2 + 1 + 4 + 1) {
-    r.skip(12);
-    r.varint();
-    r.u8();
-    r.u32();
-    restart = (r.u8() & 0x02) !== 0;
-  }
-  return { t: 'buffRefresh', target, slot, id, durationMs: duration, restart };
+  const e = readEffect(r);
+  if (target <= 0 || e.id <= 0 || e.durationMs <= 0 || e.durationMs > 24 * 3_600_000) return null;
+  return { t: 'buffRefresh', target, slot: e.slot, id: e.id, durationMs: e.durationMs, expiresAt: e.expiresAt || null };
 }
 
-/** `<target varint> <count varint>`, then per effect `<u8> <slot varint> <u8>`. */
+/** `<target V> <count V>`, then per effect `<flags u8> <slot V> <reason u8> [<V> if flags & 1] [<skill u32> if & 2] [<effect u32> if & 4]`. */
 function decodeBuffEnd(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const target = r.varint();
   const count = r.varint();
   if (target <= 0 || count < 1 || count > 64) return null;
   const slots: number[] = [];
-  for (let i = 0; i < count && r.remaining >= 3; i++) {
-    r.u8();
+  for (let i = 0; i < count; i++) {
+    const flags = r.u8();
+    if ((flags & 0xf8) !== 0) throw new DecodeError('end flags');
     slots.push(r.varint());
     r.u8();
+    if ((flags & 0x01) !== 0) r.varint();
+    if ((flags & 0x02) !== 0) r.u32();
+    if ((flags & 0x04) !== 0) r.u32();
   }
   return slots.length > 0 ? { t: 'buffEnd', target, slots } : null;
 }
 
-/** `<u8 count> <skill u32> <time left ms varint>`. */
-function decodeCooldownChange(p: Uint8Array): GameEvent | null {
+/** `<count V>`, then per skill `<skill u32> <time left ms V>`: cooldowns cut or reset (one packet can carry several). */
+function decodeCooldownChange(p: Uint8Array): GameEvent[] | null {
   const r = new Reader(p, 2);
-  if (r.remaining < 6) return null;
-  r.u8();
-  const skill = r.u32();
-  const leftMs = r.varint();
-  if (skill < 10_000_000 || skill > 99_999_999 || leftMs > 30 * 60_000) return null;
-  return { t: 'cooldownChange', skill, leftMs };
+  const count = r.varint();
+  if (count < 1 || count > 32) return null;
+  const out: GameEvent[] = [];
+  for (let i = 0; i < count; i++) {
+    const skill = r.u32();
+    const leftMs = r.varint();
+    if (skill >= 10_000_000 && skill <= 99_999_999 && leftMs <= 30 * 60_000) out.push({ t: 'cooldownChange', skill, leftMs });
+  }
+  return out.length > 0 ? out : null;
 }
 
 function readRosterMember(
@@ -717,7 +762,7 @@ function readRosterMember(
   return { info: { name, server, characterId, classCode, level, gearScore, combatPower, ready, slot }, slot, end: o };
 }
 
-type Decoder = (payload: Uint8Array) => GameEvent | null;
+type Decoder = (payload: Uint8Array) => GameEvent | GameEvent[] | null;
 
 /** Smallest plausible player record: opcode + id + mask + flag + 1-char name + class. */
 const MIN_EMBEDDED_RECORD = 2 + 1 + 4 + 1 + 2 + 4;
@@ -836,18 +881,24 @@ export class PacketDecoder {
     return out;
   }
 
+  /** The first event of a packet (most carry one). */
   decode(payload: Uint8Array): GameEvent | null {
-    if (payload.length < 2) return null;
+    return this.decodeAll(payload)[0] ?? null;
+  }
+
+  /** Every event a packet carries: some list several effects or cooldowns. */
+  decodeAll(payload: Uint8Array): GameEvent[] {
+    if (payload.length < 2) return [];
     const opcode = (payload[0] << 8) | payload[1];
     this.seen.set(opcode, (this.seen.get(opcode) ?? 0) + 1);
     const decoder = this.table.get(opcode);
-    if (!decoder) return null;
+    if (!decoder) return [];
     try {
       const event = decoder(payload);
       if (event) this.accepted.set(opcode, (this.accepted.get(opcode) ?? 0) + 1);
-      return event;
+      return event === null ? [] : Array.isArray(event) ? event : [event];
     } catch (err) {
-      if (err instanceof DecodeError) return null;
+      if (err instanceof DecodeError) return [];
       throw err;
     }
   }
