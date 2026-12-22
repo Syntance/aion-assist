@@ -317,13 +317,21 @@ describe('skills, run deaths and the encounter archive', () => {
     ...extra,
   });
 
+  it('counts a skill press once: its follow-up hits do not show as more uses', () => {
+    const { engine } = setup();
+    engine.apply({ t: 'cast', actor: SELF, skill: 13_060_240, kind: 2 }, T0);
+    engine.apply({ t: 'cast', actor: SELF, skill: 13_060_008, kind: 0 }, T0 + 400);
+    engine.apply({ t: 'cast', actor: SELF, skill: 13_060_008, kind: 0 }, T0 + 4000);
+    expect(engine.effectsSnapshot(T0 + 4100).casts.map((c) => c.skill)).toEqual([13_060_240]);
+  });
+
   it('groups hits by base skill with casts, crit rate, max, average and hit angles', () => {
     const { engine } = setup();
     engine.apply(dmg(SELF, MOB, 100, 13_010_240, { crit: true, back: true }), T0);
     engine.apply(dmg(SELF, MOB, 200, 13_010_000, { parry: true }), T0 + 500);
     engine.apply(dmg(SELF, MOB, 50, 13_350_020), T0 + 900);
-    engine.apply({ t: 'cast', actor: SELF, skill: 13_010_240 }, T0 + 1000);
-    engine.apply({ t: 'cast', actor: SELF, skill: 13_010_000 }, T0 + 1100);
+    engine.apply({ t: 'cast', actor: SELF, skill: 13_010_240, kind: 2 }, T0 + 1000);
+    engine.apply({ t: 'cast', actor: SELF, skill: 13_010_000, kind: 2 }, T0 + 1100);
     const d = engine.liveDetail('SilentDeath', T0 + 2000);
     expect(d).toMatchObject({ total: 350, hits: 3, casts: 2 });
     expect(d?.crit).toBeCloseTo(1 / 3);

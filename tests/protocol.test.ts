@@ -228,6 +228,14 @@ describe('decoders', () => {
     expect(found).toEqual([{ t: 'player', id: 15_665, name: 'SkyBro', classCode: 34, server: null, legion: null }]);
   });
 
+  it('tells a skill press (kind 2) from its follow-up hits (kind 0), debug capture 2026-12-21', () => {
+    const raw = (h: string) => new Uint8Array(Buffer.from(h, 'hex'));
+    // Heart Gore pressed: position and target follow
+    expect(decoder().decode(raw('0238fbcf0c0050801b001e02ef4d869710436e4a3c47c3b81f4700d29046904e01b0ea01'))).toMatchObject({ t: 'cast', kind: 2 });
+    // a short follow-up record of the same kind of skill: not a press
+    expect(decoder().decode(raw('0238ef4d006fb7b7007700ef4dc34ba243904e0100'))).toMatchObject({ t: 'cast', actor: 9967, kind: 0 });
+  });
+
   it('decodes live entity HP records (training dummy, debug capture 2026-11-12)', () => {
     // u64 format: current HP 119700, then 58631
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 94 d3 01 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 119_700, max: null });

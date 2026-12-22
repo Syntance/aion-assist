@@ -71,8 +71,10 @@ export interface EngineStore {
   odyle?: Record<string, { basic: number; charged: number; at: number }>;
   /** Last max HP the game reported per character (it arrives rarely, so PvP percentages need it remembered). */
   maxHp?: Record<string, number>;
-  /** Learned cooldown (ms) per skill of yours: the shortest gap seen between two casts. */
+  /** Learned cooldown (ms) per skill of yours, from the gaps between your presses. */
   cooldowns?: Record<string, number>;
+  /** 2 = learned from presses only; older ones also counted follow-up hits and were too short, so they are dropped. */
+  cooldownsVersion?: number;
   /** The character played last: lets Odyle and max HP come back at startup, before the game names the character again. */
   lastSelf?: string;
 }
@@ -493,6 +495,10 @@ export class Engine {
   private lastDuelEndAt = 0;
 
   constructor(private readonly opts: EngineOptions) {
+    if (opts.store.cooldownsVersion !== 2) {
+      opts.store.cooldowns = {};
+      opts.store.cooldownsVersion = 2;
+    }
     this.effects = new EffectTracker((opts.store.cooldowns ??= {}));
     const last = opts.store.lastSelf;
     if (last) {
@@ -912,7 +918,8 @@ export class Engine {
         this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
         break;
       case 'cast': {
-        if (ev.actor === this.selfId) {
+        // only the press itself (kind 2): its follow-up hits and effects (kind 0) would count one click many times
+        if (ev.actor === this.selfId && ev.kind !== 0) {
           this.effects.cast(baseSkill(ev.skill), now);
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
           if (this.casts.length > 80) this.casts.shift();

@@ -55,7 +55,8 @@ export type GameEvent =
   | { t: 'party'; members: RosterMember[]; title: string | null; leaderId: number | null; dungeonId?: number | null }
   /** The party finder list: every listed party (the engine takes the one you are in). */
   | { t: 'partyList'; parties: { members: RosterMember[]; title: string | null; leaderId: number | null; dungeonId: number | null }[] }
-  | { t: 'cast'; actor: number; skill: number }
+  /** kind 2 = you pressed the skill (with position and target); 0 = a hit or effect it set off afterwards. */
+  | { t: 'cast'; actor: number; skill: number; kind: number }
   /** `owner`: the player entity that summoned it (spirits, summons), null for an ordinary NPC. */
   | { t: 'npc'; id: number; code: number; owner?: number | null }
   | { t: 'petSnapshot'; equipped: number; ranks: Record<number, number>; souls: Record<number, number> }

@@ -82,7 +82,10 @@ function decodeCast(p: Uint8Array): GameEvent | null {
   r.varint();
   const skill = r.u32();
   if (actor < MIN_ENTITY_ID || skill < 1_000_000 || skill > 99_999_999) return null;
-  return { t: 'cast', actor, skill };
+  // after the skill: <seq u8> <kind u8>; kind 2 = the press itself, 0 = its follow-up hits and effects
+  // (debug captures 2026-11 / 12: Heart Gore 13352450 kind 2, then 13350008 kind 0)
+  const kind = p.length > r.pos + 1 ? (p[r.pos + 1] ?? 2) : 2;
+  return { t: 'cast', actor, skill, kind };
 }
 
 /**
