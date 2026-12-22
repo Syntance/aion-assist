@@ -173,6 +173,8 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
   snapRef.current = snap;
   const got = useRef<{ snap: OverlaySnapshot | null; at: number }>({ snap: null, at: 0 });
   const maxSeen = useRef(new Map<number, number>());
+  /** Skills the game showed with a plain cooldown: no charges, whatever is set by hand. */
+  const plain = useRef(new Set<number>());
   const lastFight = useRef(Date.now());
   const seen = useRef(new Map<number, { name: string; icon: string | null }>());
   const step = (): void => {
@@ -183,9 +185,15 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
     const cooling = new Map<number, number>();
     const charges = new Map<number, { now: number; max: number; nextMs: number | null }>();
     // skills with charges are full unless the game says otherwise (counts set by hand or seen in the game)
-    for (const [skill, max] of Object.entries(cfg.skillCharges)) if (max > 1) maxSeen.current.set(Number(skill), max);
     for (const c of s.effects.cooldowns) {
-      if (c.maxCharges !== undefined) maxSeen.current.set(skillBase(c.skill), Math.max(maxSeen.current.get(skillBase(c.skill)) ?? 0, c.maxCharges));
+      const base = skillBase(c.skill);
+      if (c.maxCharges !== undefined) {
+        plain.current.delete(base);
+        maxSeen.current.set(base, Math.max(maxSeen.current.get(base) ?? 0, c.maxCharges));
+      } else {
+        plain.current.add(base);
+        maxSeen.current.delete(base);
+      }
     }
     for (const [skill, max] of maxSeen.current) if (max > 1) charges.set(skill, { now: max, max, nextMs: null });
     if (got.current.snap !== s) got.current = { snap: s, at: now };
@@ -198,7 +206,7 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
         cooling.set(base, Math.max(0, c.leftMs - late));
         continue;
       }
-      cooling.set(base, Math.min(cooling.get(base) ?? Infinity, c.leftMs));
+      cooling.set(base, Math.min(cooling.get(base) ?? Infinity, Math.max(0, c.leftMs - late)));
     }
     const known = new Map(s.effects.known.map((k) => [skillBase(k.skill), k]));
     for (const k of [...s.effects.known, ...s.effects.cooldowns]) if (k.name) seen.current.set(skillBase(k.skill), { name: k.name, icon: k.icon ?? null });

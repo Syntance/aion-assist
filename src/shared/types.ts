@@ -295,10 +295,6 @@ export const popupsSchema = z.object({
   cdHideAfterFightSec: z.number().int().min(0).max(600).default(0),
   /** The key each skill is bound to in the game, typed by the user (the game does not send it). */
   skillKeys: z.record(z.string().regex(/^\d+$/), z.string().max(12)).default({}),
-  /** Charges of a skill (Ambush: 2), set by hand: the game does not send them. */
-  skillCharges: z.record(z.string().regex(/^\d+$/), z.number().int().min(1).max(5)).default({}),
-  /** A skill's cooldown in seconds set by hand (null/missing = learned from your casts). */
-  skillCooldown: z.record(z.string().regex(/^\d+$/), z.number().min(1).max(600)).default({}),
   /** A "ready" pop-up leaves after this many seconds even if unused (0 = only once used). */
   readyMaxSec: z.number().int().min(0).max(300).default(30),
 });
@@ -414,8 +410,6 @@ export const DEFAULT_POPUPS: PopupSettings = {
   cdMaxShown: 6,
   cdHideAfterFightSec: 0,
   skillKeys: {},
-  skillCharges: {},
-  skillCooldown: {},
   readyMaxSec: 30,
 };
 export const DEFAULT_EFFECTS_UI: EffectsUiSettings = {

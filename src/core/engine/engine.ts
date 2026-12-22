@@ -2,7 +2,7 @@ import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
-import { baseSkill, buffSkill, EffectTracker, isPressRecord, type SkillSetup } from './effects';
+import { baseSkill, buffSkill, EffectTracker, isPressRecord } from './effects';
 import {
   classFromCode,
   classFromSkill,
@@ -107,8 +107,6 @@ export interface EngineContext {
 export interface EngineOptions {
   store: EngineStore;
   fightIdleMs: () => number;
-  /** Charges and a hand-set cooldown per skill of yours (from the settings). */
-  skillSetup?: SkillSetup;
   /** Silence after which a player fight (PvP window) is over and the next hit starts a new one; default 20 s. */
   pvpIdleMs?: () => number;
   /** History keeps only boss fights (high-HP targets), never regular mobs. */
@@ -504,11 +502,12 @@ export class Engine {
   }
 
   constructor(private readonly opts: EngineOptions) {
-    if (opts.store.cooldownsVersion !== 4) {
+    // 5: only cooldowns the game sent (older ones were partly guessed from the gaps between presses)
+    if (opts.store.cooldownsVersion !== 5) {
       opts.store.cooldowns = {};
-      opts.store.cooldownsVersion = 4;
+      opts.store.cooldownsVersion = 5;
     }
-    this.effects = new EffectTracker((opts.store.cooldowns ??= {}), opts.skillSetup);
+    this.effects = new EffectTracker((opts.store.cooldowns ??= {}));
     const last = opts.store.lastSelf;
     if (last) {
       this.restoreOdyle(last);
@@ -1685,12 +1684,6 @@ export class Engine {
   }
 
   /** Buffs on you, your party and the boss you hit, plus your cooldowns. Names are filled in by the caller (the name dictionary lives there). */
-  /** The charges set for a skill changed: learn its cooldown again with the new count. */
-  relearnSkill(skill: number): void {
-    this.effects.relearn(baseSkill(skill));
-    this.dirty = true;
-  }
-
   effectsSnapshot(now: number): EffectsSnapshot {
     const view = (target: number): BuffView[] => {
       const out = new Map<number, BuffView>();

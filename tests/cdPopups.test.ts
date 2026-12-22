@@ -45,25 +45,6 @@ describe('cooldown pop-ups', () => {
   });
 });
 
-describe('skill charges', () => {
-  // import here to keep the file's head as it is
-  it('takes a charge per cast and gives them back one at a time', async () => {
-    const { chargeState } = await import('../src/core/engine/effects');
-    // Ambush: 2 charges, 20 s each
-    expect(chargeState([], 2, 20_000)).toEqual({ charges: 2, nextMs: null });
-    // used once 5 s ago: 1 left, the other back in 15 s
-    expect(chargeState([5000], 2, 20_000)).toEqual({ charges: 1, nextMs: 15_000 });
-    // used twice (6 s and 4 s ago): none left, the first back in 14 s
-    expect(chargeState([6000, 4000], 2, 20_000)).toEqual({ charges: 0, nextMs: 14_000 });
-    // 30 s after two casts: one back (at 20 s), the second at 40 s
-    expect(chargeState([30_000, 30_000], 2, 20_000)).toEqual({ charges: 1, nextMs: 10_000 });
-    // long ago: full again
-    expect(chargeState([90_000, 85_000], 2, 20_000)).toEqual({ charges: 2, nextMs: null });
-    // one charge = a plain cooldown
-    expect(chargeState([3000], 1, 10_000)).toEqual({ charges: 0, nextMs: 7000 });
-  });
-});
-
 describe('pop-ups of a skill with charges', () => {
   it('ticks on every use, counts down at none left and says ready when one is back', async () => {
     const { cdStep, emptyCdState } = await import('../src/renderer/src/components/cdPopups');

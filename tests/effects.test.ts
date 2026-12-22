@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseSkill, buffSkill, cooldownFromGaps, EffectTracker } from '../src/core/engine/effects';
+import { baseSkill, buffSkill, EffectTracker } from '../src/core/engine/effects';
 import { PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 
@@ -60,56 +60,23 @@ describe('effect tracker', () => {
     expect(t.on(1, 7000)).toEqual([]);
   });
 
-  it('learns a cooldown from the shortest gap between casts and times the next one', () => {
+  it('shows nothing for a press without a timer from the game, and follows the game cutting a cooldown', () => {
     const t = new EffectTracker();
     t.cast(13_130_000, 0);
-    expect(t.cooldowns(100)).toEqual([]); // nothing learned yet
-    t.cast(13_130_000, 12_000);
-    t.cast(13_130_000, 20_000); // shorter gap wins
-    expect(t.learned['13130000']).toBe(8000);
-    expect(t.cooldowns(21_000)).toEqual([{ skill: 13_130_000, leftMs: 7000, totalMs: 8000 }]);
-    // the game cut it short
+    t.cast(13_130_000, 8000);
+    expect(t.cooldowns(9000)).toEqual([]); // no guessing from the gaps
+    t.cast(13_130_000, 20_000, { cdMs: 6200 });
+    expect(t.cooldowns(21_000)).toEqual([{ skill: 13_130_000, leftMs: 5200, totalMs: 6200 }]);
     t.cooldownLeft(13_130_000, 1000, 22_000);
-    expect(t.cooldowns(22_500)[0].leftMs).toBe(500);
+    expect(t.cooldowns(22_500)[0]?.leftMs).toBe(500);
     t.cooldownLeft(13_130_000, 0, 22_600);
     expect(t.cooldowns(22_700)).toEqual([]);
   });
 
-  it('does not let one reset or a cut cooldown make it too short', () => {
+  it('ignores fillers: a cooldown under 3 s gets no timer', () => {
     const t = new EffectTracker();
-    const s = 13_060_000;
-    t.cast(s, 0);
-    t.cast(s, 20_000);
-    t.cast(s, 24_000); // a proc reset it: 4 s gap
-    expect(t.learned['13060000']).toBe(4000);
-    t.cast(s, 46_000); // the next real gap: the 4 s one no longer counts
-    expect(t.learned['13060000']).toBe(20_000);
-    // the game cut it: the gap through the cut is not learned
-    t.cooldownLeft(s, 500, 47_000);
-    t.cast(s, 50_000);
-    expect(t.learned['13060000']).toBe(20_000);
-  });
-
-  it('fixes a too short cooldown saved before once there are three gaps', () => {
-    const t = new EffectTracker({ '13060000': 4000 });
-    t.cast(13_060_000, 0);
-    t.cast(13_060_000, 21_000);
-    t.cast(13_060_000, 42_500);
-    expect(t.learned['13060000']).toBe(4000);
-    t.cast(13_060_000, 63_000);
-    expect(t.learned['13060000']).toBe(21_000); // second shortest of 21 s, 21.5 s, 20.5 s
-  });
-
-  it('picks the second shortest of the recent gaps', () => {
-    expect(cooldownFromGaps([])).toBeNull();
-    expect(cooldownFromGaps([9000, 8000])).toBe(8000);
-    expect(cooldownFromGaps([20_000, 4000, 21_000])).toBe(20_000);
-  });
-
-  it('ignores fillers: gaps under 3 s are no cooldown', () => {
-    const t = new EffectTracker();
-    t.cast(11_010_000, 0);
-    t.cast(11_010_000, 1200);
+    t.cast(11_010_000, 0, { cdMs: 1200 });
+    expect(t.cooldowns(100)).toEqual([]);
     expect(t.known()).toEqual([]);
   });
 });
@@ -139,37 +106,16 @@ describe('skill presses and charges', () => {
     expect(isSkillPress(13_720_010)).toBe(false); // passive proc
   });
 
-  it('learns the cooldown of one charge from runs of presses', async () => {
-    const { cooldownFromPresses } = await import('../src/core/engine/effects');
-    const at = (...t: number[]) => t.map((x) => ({ at: x * 1000, cut: false }));
-    // 1 charge: the gaps (the 2 s ones are under the floor)
-    expect(cooldownFromPresses(at(0, 2, 4, 30, 60, 90), 1)).toBe(30_000);
-    // Ambush, 3 charges of 15 s: three quick, then one as each comes back -> 6 presses from 0 to 30 s need 3 back
-    expect(cooldownFromPresses(at(0, 1, 2, 15, 30), 3)).toBe(15_000);
-    expect(cooldownFromPresses(at(0, 1, 2, 15, 30, 45, 60), 3)).toBe(15_000);
-    // never used up: nothing proves a cooldown
-    expect(cooldownFromPresses(at(0, 30, 60), 3)).toBeNull();
-  });
-
-  it('counts charges down and back up for a skill with charges', async () => {
+  it('counts charges only as the game sends them', async () => {
     const { EffectTracker } = await import('../src/core/engine/effects');
-    const t = new EffectTracker({}, (skill) => ({ charges: skill === 13_060_000 ? 3 : 1, cdMs: skill === 13_060_000 ? 15_000 : null }));
+    const t = new EffectTracker({});
     const amb = (now: number) => t.cooldowns(now).find((c) => c.skill === 13_060_000);
-    t.cast(13_060_000, 0);
-    expect(amb(1000)).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 14_000 });
-    t.cast(13_060_000, 2000);
-    t.cast(13_060_000, 4000);
-    expect(amb(5000)).toMatchObject({ charges: 0, leftMs: 10_000 }); // the first one comes back at 15 s
-    expect(amb(16_000)).toMatchObject({ charges: 1, leftMs: 14_000 }); // the next at 30 s
-    t.cast(13_060_000, 17_000); // used the one that came back
-    expect(amb(18_000)).toMatchObject({ charges: 0, leftMs: 12_000 }); // the refill keeps running
-    expect(amb(46_000)).toMatchObject({ charges: 2, leftMs: 14_000 });
-    expect(amb(61_000)).toBeUndefined(); // full again
-    // a long fight: charges never drift, however many presses
-    for (let i = 0; i < 40; i++) t.cast(13_060_000, 100_000 + i * 15_000);
-    expect(amb(100_000 + 39 * 15_000 + 1)).toMatchObject({ charges: 2 });
+    t.cast(13_060_000, 0); // no timer: nothing
+    expect(amb(100)).toBeUndefined();
+    t.cast(13_060_000, 1000, { charges: 0, nextMs: 12_900 });
+    expect(amb(2000)).toMatchObject({ charges: 0, maxCharges: 1, leftMs: 11_900 });
+    expect(amb(13_900)).toBeUndefined(); // back
   });
-
 });
 
 describe('cooldowns and charges from the game', () => {
@@ -180,6 +126,16 @@ describe('cooldowns and charges from the game', () => {
     expect(t.cooldowns(1000)).toEqual([{ skill: 13_310_000, leftMs: 50_700, totalMs: 51_700 }]);
     t.cast(13_010_000, 0, { cdMs: 0 }); // a filler: nothing to show
     expect(t.cooldowns(1000).map((c) => c.skill)).toEqual([13_310_000]);
+  });
+
+  it('times a cooldown by the game value, also when it changes between presses', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.cast(13_390_000, 0, { cdMs: 53_400 }); // Swift Contract
+    expect(t.cooldowns(50_000)).toEqual([{ skill: 13_390_000, leftMs: 3400, totalMs: 53_400 }]);
+    expect(t.cooldowns(53_400)).toEqual([]);
+    t.cast(13_390_000, 60_000, { cdMs: 47_900 }); // a cooldown cut from a buff
+    expect(t.cooldowns(100_000)).toEqual([{ skill: 13_390_000, leftMs: 7900, totalMs: 47_900 }]);
   });
 
   it('follows the charges the game sends (Ambush, 3 of 12.9 s)', async () => {

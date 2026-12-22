@@ -206,10 +206,6 @@ function main(): void {
     knownDungeon,
     fightIdleMs: () => settings().fightIdleSec * 1000,
     dpsMode: () => settings().dpsMode,
-    skillSetup: (skill) => ({
-      charges: settings().popups.skillCharges[String(skill)] ?? 1,
-      cdMs: (settings().popups.skillCooldown[String(skill)] ?? 0) * 1000 || null,
-    }),
     pvpIdleMs: () => settings().pvpIdleSec * 1000,
     bossOnly: () => settings().historyBossOnly,
     npcName,
@@ -644,13 +640,7 @@ function main(): void {
   ipcMain.on(IPC.updateSettings, (_e, raw: unknown) => {
     const patch = settingsPatchSchema.safeParse(raw);
     if (!patch.success) return;
-    const chargesBefore = { ...settings().popups.skillCharges };
     Object.assign(store.data.settings, onlySent(patch.data, raw));
-    // a new charge count makes the learned cooldown of that skill wrong: learn it again
-    const chargesNow = settings().popups.skillCharges;
-    for (const skill of new Set([...Object.keys(chargesBefore), ...Object.keys(chargesNow)])) {
-      if (chargesBefore[skill] !== chargesNow[skill]) engine.relearnSkill(Number(skill));
-    }
     store.saveSoon();
     registerHotkeys();
     syncFps();
