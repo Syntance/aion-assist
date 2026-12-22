@@ -306,9 +306,10 @@ export class EffectTracker {
 
   /** Skills with a learned cooldown (for the settings: which ones to track). */
   known(): { skill: number; cooldownMs: number }[] {
-    return Object.entries(this.learned)
-      .filter(([, ms]) => ms >= MIN_COOLDOWN_MS)
-      .map(([skill, ms]) => ({ skill: Number(skill), cooldownMs: ms }))
-      .sort((a, b) => a.skill - b.skill);
+    const all = new Map<number, number>();
+    for (const [skill, ms] of Object.entries(this.learned)) if (ms >= MIN_COOLDOWN_MS) all.set(Number(skill), ms);
+    // skills with charges count too, also while full (no timer then): their cooldown is that of one charge
+    for (const [skill, ms] of this.chargeCd) all.set(skill, ms);
+    return [...all].map(([skill, cooldownMs]) => ({ skill, cooldownMs })).sort((a, b) => a.skill - b.skill);
   }
 }

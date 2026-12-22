@@ -93,7 +93,7 @@ describe('pop-ups of a skill with charges', () => {
     step(2100, 0, 12_900);
     expect(step(3500, 0, 11_500).line).toMatchObject({ phase: 'countdown', readyAt: 15_000 });
     const back = step(15_000, 1, 15_000);
-    expect(back.line).toMatchObject({ phase: 'ready', charges: 1 });
+    expect(back.line).toMatchObject({ phase: 'ready', charges: 1, name: 'Ambush' });
     expect(back.ready).toBe(1);
   });
 });

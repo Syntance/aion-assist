@@ -178,6 +178,7 @@ describe('cooldowns and charges from the game', () => {
     expect(amb(8000)).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 12_350 });
     t.chargesChanged(13_060_000, 3, null, 20_350); // full again
     expect(amb(20_400)).toBeUndefined();
+    expect(t.known()).toContainEqual({ skill: 13_060_000, cooldownMs: 12_900 }); // still known while full (name, settings)
     t.cast(13_060_000, 26_950, { charges: 2, nextMs: 12_900 });
     t.cast(13_060_000, 32_350, { charges: 1, nextMs: 7500 });
     expect(amb(33_000)).toMatchObject({ charges: 1, leftMs: 6850 });

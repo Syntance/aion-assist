@@ -87,7 +87,9 @@ export function cdStep(prev: CdState, input: CdInput, cfg: PopupSettings, now: n
       const before = prev.charges?.get(skill) ?? c.max;
       const p = bySkill.get(skill);
       const nextAt = c.nextMs === null ? null : now + c.nextMs;
-      const extra = { charges: c.now, maxCharges: c.max, nextAt };
+      const i = input.info(skill);
+      const label = i.name ? { name: i.name, icon: i.icon ?? p?.icon ?? null } : {};
+      const extra = { charges: c.now, maxCharges: c.max, nextAt, ...label };
       if (c.now < before) {
         out.push({ ...(p ?? make(skill, 'used', now)), ...extra, phase: 'used', since: now });
         continue;
@@ -168,6 +170,7 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
   snapRef.current = snap;
   const got = useRef<{ snap: OverlaySnapshot | null; at: number }>({ snap: null, at: 0 });
   const maxSeen = useRef(new Map<number, number>());
+  const seen = useRef(new Map<number, { name: string; icon: string | null }>());
   const step = (): void => {
     const s = snapRef.current;
     if (!s) return;
@@ -194,6 +197,7 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
       cooling.set(base, Math.min(cooling.get(base) ?? Infinity, c.leftMs));
     }
     const known = new Map(s.effects.known.map((k) => [skillBase(k.skill), k]));
+    for (const k of [...s.effects.known, ...s.effects.cooldowns]) if (k.name) seen.current.set(skillBase(k.skill), { name: k.name, icon: k.icon ?? null });
     const names = new Map(s.effects.cooldowns.map((c) => [skillBase(c.skill), c]));
     const { next, becameReady } = cdStep(
       state.current,
@@ -203,7 +207,9 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
         charges: (skill) => charges.get(skill) ?? null,
         info: (skill) => {
           const k = known.get(skill) ?? names.get(skill);
-          return { name: k?.name ?? null, icon: k?.icon ?? null };
+          // a name seen once stays: a skill can drop off both lists for a moment (charges full, no timer)
+          if (k?.name) seen.current.set(skill, { name: k.name, icon: k.icon ?? null });
+          return seen.current.get(skill) ?? { name: k?.name ?? null, icon: k?.icon ?? null };
         },
       },
       cfg,
