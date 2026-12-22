@@ -10,7 +10,7 @@ import { chime } from './popups';
 import { useCatalog } from './settingsExtras';
 
 /**
- * Class overlays (as in NotMeter): each class has its own main display. Most are a buff with stacks drawn big
+ * Class overlays: each class has its own main display. Most are a buff with stacks drawn big
  * (Bloodlust, Inspiration, Winter's Fragment...), some add a second stack buff (Insignia, Elemental Fusion), the
  * Cleric gets the party's HP and the Chanter the chosen effects beside each party member. The chosen skills and
  * their cooldowns sit under it. Each class has its own settings.
@@ -48,7 +48,7 @@ export const CLASS_INFO: Record<ClassName, ClassInfo> = {
     stages: [],
     party: null,
     about: 'Rampage i umiejętności z cooldownami.',
-    note: 'Paska Rage z NotMetera jeszcze nie odczytujemy z pakietów gry. Pojawi się, gdy znajdziemy, gdzie gra go wysyła.',
+    note: 'Paska Rage jeszcze nie odczytujemy z pakietów gry. Pojawi się, gdy znajdziemy, gdzie gra go wysyła.',
   },
 };
 

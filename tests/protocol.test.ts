@@ -91,7 +91,7 @@ describe('decoders', () => {
   });
 
   it('decodes the records of heals the same way as damage: the sides tell them apart, not the layout', () => {
-    // Abyss Logs debug capture 2026-11-19: the cleric Orzelkas (12072) heals himself with Radiant Recovery, 2787 (Abyss Logs saved 2787)
+    // debug capture 2026-11-19: the cleric Orzelkas (12072) heals himself with Radiant Recovery, 2787 (reference meter: 2787)
     const self = new W().hex('04 38 a8 5e 04 00 a8 5e 46 40 05 01 3d 02 a5 46 0b 66 01 00 00 00 ba 79 e3 15 01 00').done();
     expect(decoder().decode(self)).toMatchObject({ t: 'damage', actor: 12_072, target: 12_072, skill: 17_121_350, amount: 2787, crit: false });
     // the same skill on another member of the party (9020): 4639
@@ -228,7 +228,7 @@ describe('decoders', () => {
     expect(found).toEqual([{ t: 'player', id: 15_665, name: 'SkyBro', classCode: 34, server: null, legion: null }]);
   });
 
-  it('decodes live entity HP records (training dummy, Abyss capture 2026-11-12)', () => {
+  it('decodes live entity HP records (training dummy, debug capture 2026-11-12)', () => {
     // u64 format: current HP 119700, then 58631
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 94 d3 01 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 119_700, max: null });
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 07 e5 00 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 58_631, max: null });
@@ -258,7 +258,7 @@ describe('decoders', () => {
     expect(ev.leaderId).toBe(ev.members[0].characterId);
   });
 
-  it('decodes the party finder list: every party with its title, leader and dungeon (Abyss capture 2026-12-21)', () => {
+  it('decodes the party finder list: every party with its title, leader and dungeon (debug capture 2026-12-21)', () => {
     // header: key, title, size, dungeon, 2 bytes, leader dbid, varint (1 or 2 bytes), 2 bytes; then the members
     const member = (w: W, slot: number, id: number, name: string, cls: number): W =>
       w.u8(0x0c).u8(slot).u32(id).u16(0).u16(1318).name(name).u32(cls).u32(45).zeros(4);

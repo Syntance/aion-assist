@@ -487,7 +487,7 @@ function PvpDays({
   );
 }
 
-/** Saved dungeon runs and the bosses fought in them (like the Encounters list in Abyss Logs). */
+/** Saved dungeon runs and the bosses fought in them. */
 export function HistoryWindow({
   tab,
   onTab,

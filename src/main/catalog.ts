@@ -5,7 +5,7 @@ import { z } from 'zod';
 /**
  * Catalog of NPC and dungeon names. The game itself only sends numeric NPC codes, never names, so the app carries a
  * built-in table (from the open-source Aion2DPSMeter, GPL-3.0) and lets a local `npc-catalog.json` in the user-data folder
- * (the optional import from Abyss Logs) add to it or override it. Nothing is downloaded.
+ * (the optional import from another installed meter) add to it or override it. Nothing is downloaded.
  */
 
 const npcEntry = z.object({

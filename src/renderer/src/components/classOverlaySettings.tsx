@@ -5,7 +5,7 @@ import { ClassIcon } from './ClassIcon';
 import { ColorInput, control, Row, Section, Switch } from './Settings';
 import { CatalogPicker, CLASS_LABEL, SAMPLE_PARTY_HP, useCatalog } from './settingsExtras';
 
-/** Settings of the class overlays: one class at a time, as in NotMeter (class strip, tabs, preview with states). */
+/** Settings of the class overlays: one class at a time (class strip, tabs, preview with states). */
 
 type SubTab = 'display' | 'party' | 'look' | 'skills' | 'alerts';
 type PreviewState = 'inactive' | 1 | 2 | 3 | 'max' | 'expiring';
@@ -41,15 +41,21 @@ function Count({ title, hint, value, options, onChange }: { title: string; hint?
   );
 }
 
-/** "Suggested: X" next to an empty pick: the class's own buff from the game data. */
+/** One click to the class's default buff from the game data (shown while nothing is picked). */
 function Suggest({ name, onPick }: { name: string; onPick: () => void }) {
   return (
-    <p className="m-0 -mt-1 text-[11.5px] text-ink-mute">
-      Jak w NotMeterze:{' '}
-      <button type="button" className="font-bold text-accent underline" onClick={onPick}>
-        ustaw {name}
-      </button>
-    </p>
+    <button
+      type="button"
+      onClick={onPick}
+      className="-mt-1 flex items-center gap-2 self-start rounded-[8px] bg-accent/12 px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-accent/45 transition-colors duration-150 hover:bg-accent/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent" aria-hidden="true">
+        <path d="M3 8.5 6.5 12 13 4.5" />
+      </svg>
+      <span>
+        Domyślnie: <span className="font-bold text-accent">{name}</span>
+      </span>
+    </button>
   );
 }
 

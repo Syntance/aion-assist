@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { baseSkill, buffSkill, EffectTracker } from '../src/core/engine/effects';
+import { baseSkill, buffSkill, cooldownFromGaps, EffectTracker } from '../src/core/engine/effects';
 import { PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 
 const hex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.replace(/\s+/g, ''), 'hex'));
 const decoder = (): PacketDecoder => new PacketDecoder(DEFAULT_OPCODES);
 
-describe('buff and cooldown packets (Abyss capture 2026-11-19)', () => {
+describe('buff and cooldown packets (debug capture 2026-11-19)', () => {
   it('decodes an effect put on an entity: target, slot, id, duration and caster', () => {
     // 2A38, target 8784, slot 430, effect 143800101, 15000 ms, start time, caster 8784
     const ev = decoder().decode(hex('2A38 D044 01 13 AE03 25379208 983A0000 00000000 8B30C0F5A1010000 D044 05'));
@@ -63,6 +63,37 @@ describe('effect tracker', () => {
     expect(t.cooldowns(22_700)).toEqual([]);
   });
 
+  it('does not let one reset or a cut cooldown make it too short', () => {
+    const t = new EffectTracker();
+    const s = 13_060_000;
+    t.cast(s, 0);
+    t.cast(s, 20_000);
+    t.cast(s, 24_000); // a proc reset it: 4 s gap
+    expect(t.learned['13060000']).toBe(4000);
+    t.cast(s, 46_000); // the next real gap: the 4 s one no longer counts
+    expect(t.learned['13060000']).toBe(20_000);
+    // the game cut it: the gap through the cut is not learned
+    t.cooldownLeft(s, 500, 47_000);
+    t.cast(s, 50_000);
+    expect(t.learned['13060000']).toBe(20_000);
+  });
+
+  it('fixes a too short cooldown saved before once there are three gaps', () => {
+    const t = new EffectTracker({ '13060000': 4000 });
+    t.cast(13_060_000, 0);
+    t.cast(13_060_000, 21_000);
+    t.cast(13_060_000, 42_500);
+    expect(t.learned['13060000']).toBe(4000);
+    t.cast(13_060_000, 63_000);
+    expect(t.learned['13060000']).toBe(21_000); // second shortest of 21 s, 21.5 s, 20.5 s
+  });
+
+  it('picks the second shortest of the recent gaps', () => {
+    expect(cooldownFromGaps([])).toBeNull();
+    expect(cooldownFromGaps([9000, 8000])).toBe(8000);
+    expect(cooldownFromGaps([20_000, 4000, 21_000])).toBe(20_000);
+  });
+
   it('ignores fillers: gaps under 3 s are no cooldown', () => {
     const t = new EffectTracker();
     t.cast(11_010_000, 0);
@@ -73,7 +104,7 @@ describe('effect tracker', () => {
 
 describe('NPC and summon spawn record (0x4136)', () => {
   it('reads the 4-byte head the game uses since December 2026, with the summon owner', () => {
-    // Sorcerer's Bittercold Wind (Abyss capture 2026-12-21): `<id> 5f 00 00 00 <gate 0> <code>` ... `07 02 06 <owner>`
+    // Sorcerer's Bittercold Wind (debug capture 2026-12-21): `<id> 5f 00 00 00 <gate 0> <code>` ... `07 02 06 <owner>`
     const p = hex(
       '4136AE8C0B5F00000000D6902C00400288BC3C47A3671F4700D29046B0BB9E411C0E01A4C201A4C201281400002814000000000000000000000000000064BC020064000000F04902000100000000000000A086010000000000F00D0C00010101110181969800FFFFFFFFFFFFFFFF8075D52ABB030000AE8C0B010288BC3C47A3671F4700D29046070206FB2F0000A20100000000260508556E69766572736501000200000000000000',
     );

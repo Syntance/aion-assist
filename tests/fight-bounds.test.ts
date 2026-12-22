@@ -14,7 +14,7 @@ const hit = (e: Engine, target: number, amount: number, at: number): void =>
   e.apply({ t: 'damage', actor: ME, target, amount, crit: false, back: false, dot: false, skill: 13_010_240 }, at);
 const total = (e: Engine, at: number): number => e.meterSnapshot(at).total;
 
-describe('where a fight ends (as in Abyss Logs)', () => {
+describe('where a fight ends', () => {
   it('starts a new fight on the next pull once every monster of the last one is dead, even a second later', () => {
     const e = setup();
     hit(e, 501, 1000, T0 + 100);

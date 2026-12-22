@@ -8,7 +8,7 @@ import { PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 
 /**
- * Compares what our DPS window shows with what Abyss Logs saved, fight by fight and player by player.
+ * Compares what our DPS window shows with what a reference meter saved, fight by fight and player by player.
  * Run: ABYSS_SESSION=<unzipped debug export>/session.log pnpm vitest run tests/abyss-compare.test.ts
  * Abyss keeps every fight in ~/.abyss-dps-meter/segments/<id>.abyss (override with ABYSS_SEGMENTS_DIR); the ones that
  * fall inside the session are picked from summaries.json. Optional FIGHT_IDLE_SEC = our idle setting (default 8).
@@ -77,7 +77,7 @@ function readSegment(file: string): { label: string; start: number; end: number;
   return { label: String(get(head, 2)), start: Number(get(head, 3)) / 1e6, end: Number(get(head, 4)) / 1e6, players };
 }
 
-describe.skipIf(!session)('our meter against Abyss Logs', () => {
+describe.skipIf(!session)('our meter against a reference meter', () => {
   it('shows the same damage per player in every fight', () => {
     const lines = readFileSync(session as string, 'utf8').split('\n');
     const stamps = lines.map((l) => /^\[(\d+)\]/.exec(l)?.[1]).filter((x): x is string => x !== undefined).map(Number);

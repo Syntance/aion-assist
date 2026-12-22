@@ -5,7 +5,7 @@ import { GameIcon } from './GameIcon';
 import { Panel, PreviewContext } from './Panel';
 
 /**
- * Pop-ups like NotMeter's: when a buff starts on you a line with its icon, name and how long it lasts flashes up for a
+ * Pop-ups: when a buff starts on you a line with its icon, name and how long it lasts flashes up for a
  * moment ("Bloodlust · trwa 7 s"); optionally the same when a tracked skill is ready again.
  */
 

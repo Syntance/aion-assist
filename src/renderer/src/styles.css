@@ -4,7 +4,7 @@
 @theme static {
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 
-  /* deep navy with a teal accent, close to the Abyss Logs look */
+  /* deep navy with a teal accent */
   --color-panel: oklch(0.2 0.028 245 / 0.92);
   --color-panel-head: oklch(0.155 0.026 245 / 0.96);
   --color-row: oklch(0.255 0.03 245 / 0.74);

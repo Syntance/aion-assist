@@ -37,7 +37,7 @@ const MAX_PER_DRAIN = 20_000;
  * Non-blocking drain of every adapter, on the JS thread. The previous design kept one
  * blocking pcap_next_ex (100 ms timeout) per adapter on libuv's 4-thread pool: with 13
  * adapters the game's adapter got a turn every few hundred ms and fell minutes behind
- * (measured against Abyss Logs: 8 KB read vs 107 KB sent in the same 38 s).
+ * (measured against another meter: 8 KB read vs 107 KB sent in the same 38 s).
  */
 function drainAll(): void {
   for (const [name, device] of devices) {
@@ -125,7 +125,7 @@ function start(
     discovery ? (dir, data) => discovery?.onRaw(dir, data, Date.now()) : undefined,
     rawPath
       ? (seg, now) => {
-          // same line format as Abyss Logs' raw_tcp.log, so both can be replayed and compared
+          // same line format as the common raw_tcp.log, so both can be replayed and compared
           if (rawChars > RAW_LIMIT_CHARS) return;
           const line = `[${now}] src=${seg.srcPort} dst=${seg.dstPort} seq=${seg.seq} len=${seg.payload.length} hex=${Buffer.from(seg.payload).toString('hex').toUpperCase()}`;
           rawChars += line.length + 1;

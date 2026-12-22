@@ -5,7 +5,7 @@ import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 import { Engine } from '../src/core/engine/engine';
 import type { GameEvent } from '../src/core/protocol/events';
 
-// Temporary analysis: replays an Abyss Logs session.log through our decoder + engine.
+// Temporary analysis: replays an recorded session.log through our decoder + engine.
 const file = process.env.ABYSS_SESSION;
 const outFile = process.env.ABYSS_OUT ?? 'abyss-analysis.txt';
 

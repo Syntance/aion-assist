@@ -3,7 +3,7 @@ import data from './data/effects.json';
 
 /**
  * Names, kinds and icon files of game effects (buffs, debuffs, passives) and skills, by the ids the packets carry.
- * Taken from the data tables NotMeter ships (English names; generated once into data/effects.json). Icon values are
+ * Taken from community game data tables (English names; generated once into data/effects.json). Icon values are
  * file names on the game's official asset server without the `ICON_` prefix and `.png` (see ICON_BASE in shared/types).
  */
 type Effects = Record<string, [string, string, string]>;

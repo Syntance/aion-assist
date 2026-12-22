@@ -13,6 +13,7 @@ import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
+import { CastLogFloater } from './components/castLog';
 import { CdPopupsFloater, useCdPopups } from './components/cdPopups';
 import { ClassOverlayFloater } from './components/classOverlay';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
@@ -27,6 +28,21 @@ function isToolbarShown(snap: OverlaySnapshot): boolean {
 /** The bar itself stays when the other windows are hidden (its eye button is how you bring them back). */
 function isBarShown(snap: OverlaySnapshot): boolean {
   return isToolbarShown(snap) || (snap.overlayMode === 'hide' && snap.gameFocused);
+}
+
+/** A fight runs, or ended less than 8 s ago (windows set to "only in combat"). */
+function useCombat(snap: OverlaySnapshot | null): boolean {
+  const fighting = snap !== null && (snap.meter.active || snap.pvp.active);
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    if (fighting) {
+      setHold(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setHold(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [fighting]);
+  return fighting || hold;
 }
 
 export function App() {
@@ -50,6 +66,7 @@ export function App() {
   const summary = useFightSummary(snap);
   const popups = usePopups(snap);
   const cdPopups = useCdPopups(snap);
+  const combat = useCombat(snap);
   const colors = snap?.settings.colors;
   useEffect(() => {
     // custom colours become CSS variables on the page root (class bars, your row, the "JA" tag)
@@ -120,7 +137,7 @@ export function App() {
   return (
     <div className="relative h-full">
       <ClassIconSetContext.Provider value={snap.settings.classIcons}>
-      <ViewContext.Provider value={{ visible: snap.visible, shown: toolbarShown, opacity: snap.settings.opacity }}>
+      <ViewContext.Provider value={{ visible: snap.visible, shown: toolbarShown, opacity: snap.settings.opacity, combat }}>
       <main ref={rootRef} className="overlay-root relative h-full">
         <h1 className="sr-only">Aion Assist</h1>
         <DailyPanel snap={snap} />
@@ -130,6 +147,7 @@ export function App() {
         <StaggerFloater snap={snap} />
         <PopupsFloater snap={snap} popups={popups} />
         <CdPopupsFloater snap={snap} popups={cdPopups} />
+        <CastLogFloater snap={snap} />
         <ClassOverlayFloater snap={snap} />
         <AlertsFloater snap={snap} alerts={alerts} />
         <SummaryFloater snap={snap} summary={summary} />

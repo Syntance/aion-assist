@@ -11,7 +11,7 @@ const BOSS = 38496;
 const fromHex = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g)?.map((b) => parseInt(b, 16)) ?? []);
 
 describe('kill record of a monster killing a player', () => {
-  // live 2026-11-14 (Abyss Logs logged it as "entity 15991 killed by npc Ferocious Horn Nuakum, skill 1802141")
+  // live 2026-11-14 (the reference meter logged it as "entity 15991 killed by npc Ferocious Horn Nuakum, skill 1802141")
   const record = fromHex('048DF77C9D7F1B00E0AC02000000000000EEB78C01000000000102');
 
   it('decodes the target, the skill and the monster that killed', () => {

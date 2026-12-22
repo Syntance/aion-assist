@@ -135,7 +135,7 @@ export class CapturePipeline {
     if (this.flow && nowMs - this.flow.lastSeen > STALE_MS) this.unlock();
     if (this.flow && nowMs - this.flow.lastPing >= PING_EVERY_MS) {
       this.flow.lastPing = nowMs;
-      // game = how late the data stream is (what the player feels, and what Abyss Logs shows);
+      // game = how late the data stream is (what the player feels, and what other meters show);
       // net = TCP round trip to the server (what an ICMP ping approximates)
       const net = this.flow.rtt.value(nowMs);
       const lateness = this.flow.delay.value(nowMs);

@@ -38,7 +38,7 @@ describe('healing in the meter', () => {
     expect(row(engine, 'Ken', T0 + 4000)).toMatchObject({ damage: 0, heal: 3200 });
   });
 
-  it('leaves out over-time ticks between allies, as Abyss Logs does', () => {
+  it('leaves out over-time ticks between allies', () => {
     const engine = setup();
     engine.apply(hit(SELF, MOB, 5000), T0);
     engine.apply(hit(ALLY, SELF, 3000, true), T0 + 1000);

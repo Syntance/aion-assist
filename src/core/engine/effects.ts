@@ -3,8 +3,10 @@
  *
  * Buffs: the game announces each effect put on an entity (who cast it, how long it lasts) and takes it off
  * by its slot. Cooldowns: the game does not say when one starts, so the length of each of your skills is
- * learned from your own casts (the shortest gap seen between two casts) and corrected by the cooldown-change
- * packet the game sends when something cuts or resets a cooldown.
+ * learned from your own casts and corrected by the cooldown-change packet the game sends when something cuts or
+ * resets a cooldown. Every gap between two casts is at most the cooldown, so the shortest one is the best guess, but a
+ * single reset (a proc, a charge) gives a gap that is too short: the guess is the second shortest of the recent gaps,
+ * and a gap that ran through a cut or reset does not count at all.
  */
 
 export interface BuffState {
@@ -29,6 +31,15 @@ export const baseSkill = (skill: number): number => Math.floor(skill / 10_000) *
 export const MIN_COOLDOWN_MS = 3000;
 /** Gaps longer than this say nothing about a cooldown. */
 const MAX_COOLDOWN_MS = 10 * 60_000;
+/** Recent gaps kept per skill. */
+const GAPS_KEPT = 8;
+
+/** The cooldown the gaps point to: the shortest, or with 3+ gaps the second shortest (one reset does not count). */
+export function cooldownFromGaps(gaps: number[]): number | null {
+  if (gaps.length === 0) return null;
+  const sorted = [...gaps].sort((a, b) => a - b);
+  return gaps.length >= 3 ? (sorted[1] ?? null) : (sorted[0] ?? null);
+}
 
 export class EffectTracker {
   /** entity -> slot -> buff */
@@ -38,6 +49,10 @@ export class EffectTracker {
   /** skill -> { cast at, ends at } of your skills */
   private readonly running = new Map<number, { at: number; ends: number }>();
   private readonly lastCast = new Map<number, number>();
+  /** skill -> recent gaps between two casts (ms) */
+  private readonly gaps = new Map<number, number[]>();
+  /** Skills whose running cooldown the game cut or reset: the next gap says nothing about it. */
+  private readonly cut = new Set<number>();
 
   constructor(learned: Record<string, number> = {}) {
     this.learned = learned;
@@ -79,9 +94,17 @@ export class EffectTracker {
     const prev = this.lastCast.get(skill);
     this.lastCast.set(skill, now);
     const key = String(skill);
-    if (prev !== undefined) {
+    const wasCut = this.cut.delete(skill);
+    if (prev !== undefined && !wasCut) {
       const gap = now - prev;
-      if (gap >= MIN_COOLDOWN_MS && gap <= MAX_COOLDOWN_MS && gap < (this.learned[key] ?? Infinity)) this.learned[key] = gap;
+      if (gap >= MIN_COOLDOWN_MS && gap <= MAX_COOLDOWN_MS) {
+        const list = [...(this.gaps.get(skill) ?? []), gap].slice(-GAPS_KEPT);
+        this.gaps.set(skill, list);
+        // until there are 3 gaps a value learned before stays unless a gap proves it too long
+        const guess = cooldownFromGaps(list);
+        const before = this.learned[key];
+        if (guess !== null) this.learned[key] = list.length >= 3 || before === undefined ? guess : Math.min(before, guess);
+      }
     }
     const cd = this.learned[key];
     if (cd !== undefined && cd >= MIN_COOLDOWN_MS) this.running.set(skill, { at: now, ends: now + cd });
@@ -89,6 +112,7 @@ export class EffectTracker {
 
   /** The game cut or reset a cooldown: what is left of it now. */
   cooldownLeft(skill: number, leftMs: number, now: number): void {
+    this.cut.add(skill);
     if (leftMs <= 0) {
       this.running.delete(skill);
       return;

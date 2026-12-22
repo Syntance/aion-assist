@@ -5,6 +5,7 @@ import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } fro
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
 import { GameIcon } from './GameIcon';
 import { PopupsFloater } from './popups';
+import { CastLogFloater } from './castLog';
 import { CdPopupsFloater } from './cdPopups';
 import { PreviewContext } from './Panel';
 
@@ -307,6 +308,7 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
               { name: 'Novenna', className: 'chanter', buffs: [sampleBuff({ id: 8, name: 'Tenacity', icon: 'Common_Abnormal_DefenseUp', leftMs: left(10_000, 4), durationMs: 10_000 })] },
             ],
       partyHp: snap.effects.partyHp.length > 0 ? snap.effects.partyHp : SAMPLE_PARTY_HP,
+      casts: snap.effects.casts,
       target:
         snap.effects.target.length > 0
           ? snap.effects.target
@@ -344,7 +346,7 @@ export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
   boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
-  floaters: ['cdPopups', 'popups', 'stagger'],
+  floaters: ['cdPopups', 'castLog', 'popups', 'stagger'],
 };
 
 type Mode = 'live' | 'combat' | 'idle';
@@ -385,6 +387,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     stagger: <StaggerFloater snap={view} />,
     popups: <PopupsFloater snap={view} popups={[]} />,
     cdPopups: <CdPopupsFloater snap={view} popups={[]} />,
+    castLog: <CastLogFloater snap={view} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -460,5 +463,6 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   stagger: 'Stagger bossa',
   popups: 'Powiadomienia o bufach',
   cdPopups: 'Powiadomienia o cooldownach',
+  castLog: 'Użyte umiejętności',
   alerts: 'Alerty',
 };

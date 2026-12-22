@@ -75,7 +75,7 @@ describe('DPS meter', () => {
     const store: EngineStore = { rivals: {}, daily: {} };
     const engine = new Engine({ store, fightIdleMs: () => 8000 });
     const decoder = new PacketDecoder(DEFAULT_OPCODES);
-    // Abyss Logs debug capture 2026-11-12 18:14:24: 47 36 with id 11077 while the local char was 1560
+    // debug capture 2026-11-12 18:14:24: 47 36 with id 11077 while the local char was 1560
     const placed = decoder.decode(new W().hex('47 36 c5 56 02 00').done());
     const load = decoder.decode(new W().hex('21 36 09 00 00 00 f2 03 00 00 81 44 da 00').done());
     expect(load).toEqual({ t: 'mapLoad', mapId: 1010 });

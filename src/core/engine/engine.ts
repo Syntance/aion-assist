@@ -378,7 +378,7 @@ export interface StaggerState {
   samples: [number, number][];
 }
 
-/** How long a boss stays staggered, by NPC code (from NotMeter's table); every other boss: 5 s. */
+/** How long a boss stays staggered, by NPC code; every other boss: 5 s. */
 const STAGGER_WINDOW_MS: Readonly<Record<number, number>> = { 2090719: 10_000, 2300290: 10_000, 2301014: 10_000, 2320171: 8000 };
 export const staggerWindowMs = (code: number | null): number => (code !== null ? (STAGGER_WINDOW_MS[code] ?? 5000) : 5000);
 /** The rate is taken over this window: long enough to smooth single hits, short enough to follow a burst. */
@@ -419,6 +419,9 @@ export class Engine {
   private readonly profiles = new Map<string, Profile>();
   private party = new Set<string>();
   private readonly effects: EffectTracker;
+  /** Your last skill uses (for the used-skills floater). */
+  private readonly casts: { id: number; skill: number; at: number }[] = [];
+  private castSeq = 0;
   /** Player records and the roster as received, kept so a restart can restore them (see EngineContext). */
   private readonly playerRecords = new Map<number, Extract<GameEvent, { t: 'player' }>>();
   private lastParty: Extract<GameEvent, { t: 'party' }> | null = null;
@@ -693,7 +696,7 @@ export class Engine {
         break;
       }
       case 'partyList': {
-        // the party finder list carries your own party before its roster comes (Abyss Logs fills its lobby from it):
+        // the party finder list carries your own party before its roster comes (other meters fill their lobby from it):
         // take your entry as the party, unless the roster already named the same people (it is the better source)
         const me = this.selfName ?? this.opts.store.lastSelf;
         if (!me) break;
@@ -878,7 +881,7 @@ export class Engine {
         this.onAbyssPoints(ev.points, ev.limit, now);
         break;
       // Recorded for diagnostics only. Pairing `entityPlaced` with a map load to guess the local
-      // character proved wrong: Abyss Logs' capture of a teleport shows `47 36` carrying another
+      // character proved wrong: a debug capture of a teleport shows `47 36` carrying another
       // player's id. Only the identity packet (33 36) sets the local character.
       case 'mapLoad':
         this.lastMapLoad = now;
@@ -909,7 +912,12 @@ export class Engine {
         this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
         break;
       case 'cast': {
-        if (ev.actor === this.selfId) this.effects.cast(baseSkill(ev.skill), now);
+        if (ev.actor === this.selfId) {
+          this.effects.cast(baseSkill(ev.skill), now);
+          this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
+          if (this.casts.length > 40) this.casts.shift();
+          this.dirty = true;
+        }
         // my side's casts feed the per-skill Casts column
         const name = this.playerName(ev.actor);
         if (name && this.meter && this.isMySide(name, ev.actor)) this.meter.cast(name, ev.skill);
@@ -1023,7 +1031,7 @@ export class Engine {
 
   private onDamage(ev: Extract<GameEvent, { t: 'damage' }>, now: number): void {
     const { target: targetId, amount, crit } = ev;
-    // a summon's hits count for the player who summoned it (as in the game's own and Abyss Logs' meters)
+    // a summon's hits count for the player who summoned it (as in the game's own meter)
     const owner = this.summonOwners.get(ev.actor);
     const actorId = owner !== undefined && this.playerName(owner) !== null ? owner : ev.actor;
     const info: HitInfo = { skill: ev.skill, targetId, back: ev.back, front: ev.front, parry: ev.parry, perfect: ev.perfect, double: ev.double };
@@ -1046,7 +1054,7 @@ export class Engine {
     if (actorId !== this.selfId) this.noteSkill(actor, ev.skill); // your own class comes from the game itself
 
     // a boss fight ends with the killing blow: hits that land after the boss's HP already read 0 (projectiles in flight,
-    // summons, damage over time) are not counted, as in Abyss Logs. Ordinary monsters keep them (Abyss counts those too).
+    // summons, damage over time) are not counted. Ordinary monsters keep them (other meters count those too).
     if (!target && this.hp.get(targetId)?.cur === 0 && this.isBossEntity(targetId, this.hpPeak.get(targetId) ?? 0)) return;
 
     if (!target) {
@@ -1070,7 +1078,7 @@ export class Engine {
     const targetMine = this.isMySide(target, targetId);
     if (actorMine && targetMine) {
       // a record between two members of your side (or on yourself) is a heal, not damage: it counts as healing and nowhere else.
-      // Over-time ticks between allies are left out, as Abyss Logs does (its healing totals match this to the hit: 2772623 in 705
+      // Over-time ticks between allies are left out (its healing totals match this to the hit: 2772623 in 705
       // records for the cleric of 2026-11-19, where his ticks of one skill alone were another 2.57 million)
       if (!ev.dot) this.onHeal(actor, amount, now);
       return;
@@ -1328,7 +1336,7 @@ export class Engine {
   }
 
   /**
-   * A pull is over once every monster hit in it is dead: the next hit starts a new fight, as in Abyss Logs (a group of
+   * A pull is over once every monster hit in it is dead: the next hit starts a new fight (a group of
    * mobs killed a second before the next pull is not merged into it). Flag 3 is a final death; flag 1 also ends a
    * monster (seen live) but not a boss, where it can be a phase.
    */
@@ -1688,6 +1696,7 @@ export class Engine {
       self: this.selfId !== null ? view(this.selfId) : [],
       party,
       partyHp,
+      casts: this.casts.filter((c) => now - c.at < 60_000).map((c) => ({ id: c.id, skill: c.skill, name: null, icon: null, agoMs: now - c.at })),
       target: this.focus ? view(this.focus.id) : [],
       cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null, icon: null })),
       known: this.effects.known().map((k) => ({ ...k, name: null, icon: null })),

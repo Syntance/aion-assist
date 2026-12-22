@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
+import { CastLogSection } from './castLogSettings';
 import { ClassOverlaySettings } from './classOverlaySettings';
 import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settingsExtras';
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -166,7 +167,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'cdPopups', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -369,9 +370,10 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
   boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
   alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  castLog: 'Ikony umiejętności, których właśnie użyłeś; znikają po kilku sekundach. Które pokazywać i jak długo ustawisz niżej.',
   cdPopups: 'Okienko „gotowe”, gdy umiejętność wraca; z wyprzedzeniem odlicza sekundy, a po użyciu zmienia się w zielony ✓.',
   classOverlay: 'Główny buf twojej klasy duży (stacki, czas, pasek) i wybrane umiejętności z cooldownami. Każda klasa ma swoje ustawienia w zakładce Nakładki klas.',
-  popups: 'Okienko jak w NotMeterze, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
+  popups: 'Okienko, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
   stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
 };
@@ -397,7 +399,7 @@ function EffectsSettings({ snap }: { snap: OverlaySnapshot }) {
   return (
     <>
       <Section title="Wygląd">
-        <Row title="Twoje bufy" hint="Lista jak w NotMeterze: buf, który kończy się najszybciej, duży na górze, reszta z nazwą, czasem i paskiem. Albo same ikonki.">
+        <Row title="Twoje bufy" hint="Lista: buf, który kończy się najszybciej, duży na górze, reszta z nazwą, czasem i paskiem. Albo same ikonki.">
           <select className={`${control} w-44`} aria-label="Wygląd twoich bufów" value={cfg.buffStyle} onChange={(e) => set({ buffStyle: e.target.value === 'tiles' ? 'tiles' : 'list' })}>
             <option value="list">Lista z nazwami</option>
             <option value="tiles">Same ikonki</option>
@@ -575,11 +577,20 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
           <Row key={id} title={PANEL_LABEL[id]} hint={FLOATER_HINT[id]}>
             <span className="flex items-center gap-4">
               <WindowOpacity id={id} snap={snap} label={PANEL_LABEL[id]} />
+              <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-ink-dim">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[var(--color-accent)]"
+                  checked={settings.panels[id].onlyInCombat}
+                  onChange={(e) => api.updatePanel({ id, layout: { onlyInCombat: e.target.checked } })}
+                />
+                Tylko w walce
+              </label>
               <Switch label={`Pokaż ${PANEL_LABEL[id]}`} checked={settings.panels[id].visible} onChange={(v) => api.updatePanel({ id, layout: { visible: v } })} />
             </span>
           </Row>
         ))}
-        <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania.</p>
+        <p className="m-0 text-[11px] text-ink-mute">Floatery przesuwasz i powiększasz w trybie edycji układu (przycisk ze strzałkami na pasku). Poza edycją widać je tylko wtedy, gdy mają coś do pokazania. „Tylko w walce”: okno chowa się 8 s po końcu walki; bez zaznaczenia widać je cały czas.</p>
       </Section>
       <Section title="Powiadomienia o bufach">
         <Row title="Gdy wejdzie na ciebie buf" hint="Ikona, nazwa i czas trwania, np. „Bloodlust · trwa 7 s”.">
@@ -673,6 +684,7 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
           </select>
         </Row>
       </Section>
+      <CastLogSection snap={snap} myClass={myClass} />
       <Section title="Wygląd powiadomień">
         <Row title="Czas na ekranie (bufy)">
           <select className={`${control} w-24`} aria-label="Jak długo widać powiadomienie" value={cfg.showSec} onChange={(e) => set({ showSec: Number(e.target.value) })}>
@@ -863,6 +875,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   stagger: 'Control+Alt+0',
   popups: 'Control+Shift+5',
   cdPopups: 'Control+Shift+7',
+  castLog: 'Control+Shift+8',
   classOverlay: 'Control+Shift+6',
   buffs: 'Control+Shift+1',
   partyBuffs: 'Control+Shift+2',
@@ -1048,7 +1061,7 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
       <Section title="Leczenie w tabeli DPS">
         <Row
           title="Pokaż leczenie"
-          hint="Przy każdym graczu, który leczył, pojawia się zielona plakietka z leczeniem w tej walce (z rekordów leczenia z gry, między tobą a drużyną). Leczenie nie zmienia obrażeń, DPS ani udziałów. Ticki leczenia w czasie (HoT) nie są wliczane, tak samo jak w Abyss Logs."
+          hint="Przy każdym graczu, który leczył, pojawia się zielona plakietka z leczeniem w tej walce (z rekordów leczenia z gry, między tobą a drużyną). Leczenie nie zmienia obrażeń, DPS ani udziałów. Ticki leczenia w czasie (HoT) nie są wliczane."
         >
           <Switch label="Pokaż leczenie w tabeli DPS" checked={settings.showHeal} onChange={(v) => api.updateSettings({ showHeal: v })} />
         </Row>
@@ -1136,7 +1149,7 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
   );
 }
 
-/** Gets boss / dungeon names from the Abyss Logs program installed on this PC (the game sends only numbers). */
+/** Gets boss / dungeon names from another DPS meter program installed on this PC (the game sends only numbers). */
 function CatalogRow() {
   const [state, setState] = useState<{ busy: boolean; ok: boolean | null; message: string }>({ busy: false, ok: null, message: '' });
   const run = () => {
@@ -1145,12 +1158,12 @@ function CatalogRow() {
   };
   return (
     <Row
-      title="Uzupełnij z Abyss Logs (opcjonalnie)"
+      title="Uzupełnij z zainstalowanego licznika DPS (opcjonalnie)"
       hint={
         state.message ? (
           <span className={state.ok ? 'text-good' : 'text-bad'}>{state.message}</span>
         ) : (
-          'Gra wysyła tylko numery NPC, a aplikacja ma wbudowaną tabelę nazw bossów, mobów i instancji, więc nie potrzebujesz niczego instalować. Jeśli masz też Abyss Logs, ten przycisk jednorazowo dopisze z niego poziomy trudności instancji i brakujące nazwy (nic nie jest pobierane z internetu).'
+          'Gra wysyła tylko numery NPC, a aplikacja ma wbudowaną tabelę nazw bossów, mobów i instancji, więc nie potrzebujesz niczego instalować. Jeśli masz zainstalowany inny licznik DPS z taką tabelą, ten przycisk jednorazowo dopisze z niego poziomy trudności instancji i brakujące nazwy (nic nie jest pobierane z internetu).'
         )
       }
     >

@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type PointerEve
 import type { PanelId, PanelLayout } from '@shared/types';
 
 /** What the overlay shows right now: `visible` follows the cursor auto-hide, `shown` only the game being in front. */
-export const ViewContext = createContext({ visible: true, shown: true, opacity: 1 });
+/** combat: a fight runs (or just ended) — windows set to "only in combat" show only then. */
+export const ViewContext = createContext({ visible: true, shown: true, opacity: 1, combat: true });
 
 /** Inside the settings' live preview: windows are drawn in place (no screen position, no dragging, no click areas). */
 export const PreviewContext = createContext(false);
@@ -148,6 +149,7 @@ export function Panel({ id, title, layout, editMode, aside, lead, sub, heading, 
   }, [editMode]);
 
   if (!layout.visible && !preview) return null;
+  if (layout.onlyInCombat && !view.combat && !editMode && !preview) return null;
   const alpha = layout.opacity === null ? {} : { '--bg-alpha': String(layout.opacity) };
   const plain = bare && !editMode;
 

@@ -107,7 +107,7 @@ function IconRow({ buffs, cfg, size }: { buffs: BuffView[]; cfg: EffectsUiSettin
 
 const warnClass = (b: BuffView, cfg: EffectsUiSettings, calm: string): string => ((b.leftMs ?? Infinity) <= cfg.warnSec * 1000 ? 'text-bad' : calm);
 
-/** NotMeter-like list: the soonest-ending buff large on top, the others as icon + name + time with a thin bar, untimed ones last. */
+/** List: the soonest-ending buff large on top, the others as icon + name + time with a thin bar, untimed ones last. */
 function BuffList({ buffs, cfg }: { buffs: BuffView[]; cfg: EffectsUiSettings }) {
   const timed = buffs.filter((b) => b.leftMs !== null);
   const untimed = buffs.filter((b) => b.leftMs === null);

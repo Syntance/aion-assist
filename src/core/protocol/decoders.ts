@@ -56,7 +56,7 @@ function decodeDamage(p: Uint8Array): GameEvent | null {
     kind === 6 && damageType === 3 && first >= 1000 && first <= 5_000_000 && second <= 25;
   const amount = firstIsDamage ? first : second;
 
-  // actor === target is a heal on yourself (seen live 2026-11-19: Radiant Recovery 2787 on the cleric himself, as Abyss Logs saved it);
+  // actor === target is a heal on yourself (seen live 2026-11-19: Radiant Recovery 2787 on the cleric himself, as the reference meter saved it);
   // the engine tells heals from damage by the sides, so this record is passed on and never counted as damage
   if (actor < MIN_ENTITY_ID || target < MIN_ENTITY_ID) return null;
   if (amount < 1 || amount > MAX_DAMAGE) return null;
@@ -87,7 +87,7 @@ function decodeCast(p: Uint8Array): GameEvent | null {
 
 /**
  * `<id V> <head> <gate u8> [<len u8> <name>] <code u32>`. The head was 2 bytes until a game update in December 2026 made
- * it 4 (`5f 00 00 00`, seen in an Abyss capture 2026-12-21): both are tried, the one giving a gate of 0/1 and a sane code wins.
+ * it 4 (`5f 00 00 00`, seen in a debug capture 2026-12-21): both are tried, the one giving a gate of 0/1 and a sane code wins.
  * Gate 1: a name follows (some skill-made entities carry their owner's name: `01 08 "Orzelkas"`, seen live 2026-11-19).
  */
 function decodeNpcSpawn(p: Uint8Array): GameEvent | null {
@@ -111,7 +111,7 @@ const OWNER_MARK = [0x07, 0x02, 0x06];
 
 /**
  * An entity created by a player's skill (seen from sorcerers and a cleric; damage it deals is theirs) names its owner: `07 02 06 <owner entity u32>`
- * after its position block (seen live 2026-11-19; Abyss Logs credits this damage to the owner). Null for an ordinary NPC.
+ * after its position block (seen live 2026-11-19; other meters credit this damage to the owner). Null for an ordinary NPC.
  */
 function summonOwner(p: Uint8Array): number | null {
   for (let i = 8; i + 7 <= p.length; i++) {
@@ -198,7 +198,7 @@ function decodePlayerInfo(p: Uint8Array): GameEvent | null {
     if (code >= 1 && code <= 63) classCode = code;
   }
   const classEnd = r.pos;
-  // Layout measured on 96 live records (Abyss Logs debug captures, 2026-11-12):
+  // Layout measured on 96 live records (debug captures, 2026-11-12):
   // gear score = first pair of identical u32 values after the class field (offset varies
   // with the mask); the home server id comes after the fixed "a0 86 01 00 a0 86 01 00"
   // marker and the u32 pair behind it, right after a u32 in 5M..100M.
@@ -389,7 +389,7 @@ function decodeKill(p: Uint8Array): GameEvent | null {
   if (target < MIN_ENTITY_ID || killerId < MIN_ENTITY_ID) return null;
   const killerServer = r.u16();
   // Server 0 and a real entity id: a monster killed this entity (live 2026-11-14: a party member killed
-  // by a boss, `04 8d <target> <skill u32> <npc entity> 00 00 ...`; the same record Abyss logs as "chardie").
+  // by a boss, `04 8d <target> <skill u32> <npc entity> 00 00 ...`; the same record other meters log as "chardie").
   if (killerServer === 0) return { t: 'mobKill', target, killerId, skill };
   if (!isServerId(killerServer)) return null;
   const len = r.u8();
@@ -501,7 +501,7 @@ function decodePartyRoster(p: Uint8Array): GameEvent | null {
  * `<party key u32> <title len u8> <title> <size u8> <dungeon u32> <2 bytes> <leader dbid u64> <varint> <2 bytes> <members>`.
  * Members are found as in the roster; the slot number starting again marks the next party. The varint in front of the
  * members makes the header's length vary, so it is found from the leader, whose id is one of the members'.
- * Abyss Logs fills its lobby from this list, before the roster of your own party arrives.
+ * other meters fill their lobby from this list, before the roster of your own party arrives.
  */
 function decodePartyList(p: Uint8Array): GameEvent | null {
   type Entry = Extract<GameEvent, { t: 'partyList' }>['parties'][number];

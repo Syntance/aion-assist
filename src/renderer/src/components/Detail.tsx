@@ -19,7 +19,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** Per-skill breakdown of one player: totals, hit-type rates and a skill table (like the Abyss Logs detail view). */
+/** Per-skill breakdown of one player: totals, hit-type rates and a skill table. */
 export function DetailWindow({ name, source, onClose }: Props) {
   const [detail, setDetail] = useState<PlayerDetail | null>(null);
   const [missing, setMissing] = useState(false);

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * Builds `npc-catalog.json` from the NPC / dungeon tables that the Abyss Logs app has embedded in its
+ * Builds `npc-catalog.json` from the NPC / dungeon tables that another installed DPS meter has embedded in its
  * own program file. It is a read-only file read on the user's request (Settings -> Data and privacy);
  * nothing is downloaded, nothing touches the game, and the result stays in the user-data folder.
  */
@@ -71,7 +71,7 @@ export interface ImportResult {
   message: string;
 }
 
-/** Where the Abyss Logs program normally lives. */
+/** Where another DPS meter program normally lives. */
 function abyssProgramPath(): string | null {
   const local = process.env.LOCALAPPDATA;
   if (!local) return null;
@@ -81,11 +81,11 @@ function abyssProgramPath(): string | null {
 
 export function importCatalogFromAbyss(userDataDir: string): ImportResult {
   const program = abyssProgramPath();
-  if (!program) return { ok: false, message: 'Nie znaleziono zainstalowanego Abyss Logs (…\\Programs\\Abyss DPS Meter).' };
+  if (!program) return { ok: false, message: 'Nie znaleziono zainstalowanego licznika DPS, z którego można zaimportować nazwy.' };
   try {
     const catalog = extractCatalog(readFileSync(program).toString('latin1'));
     const npcCount = Object.keys(catalog.npcs).length;
-    if (npcCount === 0) return { ok: false, message: 'W pliku Abyss Logs nie znalazłem tabeli NPC (inna wersja programu?).' };
+    if (npcCount === 0) return { ok: false, message: 'W programie nie znalazłem tabeli NPC (inna wersja programu?).' };
     const target = join(userDataDir, 'npc-catalog.json');
     writeFileSync(`${target}.tmp`, JSON.stringify(catalog), 'utf8');
     renameSync(`${target}.tmp`, target);

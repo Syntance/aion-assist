@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -104,6 +104,8 @@ const panelSchema = panelBase.extend({
   h: z.number().min(60).max(3000).nullable().default(null),
   /** Background opacity of this window alone (null = the global setting). */
   opacity: z.number().min(0.05).max(1).nullable().default(null),
+  /** Shown only during a fight (and a few seconds after); off = all the time. */
+  onlyInCombat: z.boolean().default(false),
 });
 export type PanelLayout = z.infer<typeof panelSchema>;
 
@@ -241,6 +243,27 @@ export const effectsUiSchema = z.object({
 });
 export type EffectsUiSettings = z.infer<typeof effectsUiSchema>;
 
+/** The skills you just used, as icons that fade out (the "Użyte umiejętności" floater). */
+export const castLogSchema = z.object({
+  /** Only these skills (base ids); empty = every skill you use. */
+  skillIds: idList.default([]),
+  /** Skip skills without a cooldown (fillers, basic attacks). */
+  onlyWithCooldown: z.boolean().default(false),
+  /** How long each one stays, in seconds. */
+  showSec: z.number().min(1).max(30).default(5),
+  maxShown: z.number().int().min(1).max(20).default(8),
+  iconSize: z.number().int().min(20).max(80).default(36),
+  /** row: side by side; column: one under the other with the name. */
+  layout: z.enum(['row', 'column']).default('row'),
+  newestFirst: z.boolean().default(true),
+  showName: z.boolean().default(false),
+  /** Seconds since you used it, under the icon. */
+  showAgo: z.boolean().default(false),
+  fade: z.boolean().default(true),
+});
+export type CastLogSettings = z.infer<typeof castLogSchema>;
+export const DEFAULT_CAST_LOG: CastLogSettings = castLogSchema.parse({});
+
 /** Pop-ups when a buff starts on you ("Bloodlust · trwa 7 s") or a tracked skill is ready again. */
 export const popupsSchema = z.object({
   buffStart: z.boolean(),
@@ -273,7 +296,7 @@ export const popupsSchema = z.object({
 export type PopupSettings = z.infer<typeof popupsSchema>;
 
 /**
- * One class's overlay (NotMeter's "class overlays"): a main buff drawn big (icon, name, stack segments, time, bar) and a
+ * One class's overlay: a main buff drawn big (icon, name, stack segments, time, bar) and a
  * row of chosen skills with their cooldowns under it. Shown only while you play that class.
  */
 export const classOverlaySchema = z.object({
@@ -413,19 +436,20 @@ export const settingsSchema = z.object({
     target: panelSchema,
     daily: panelSchema,
     // added later: older settings files lack it
-    pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null }),
+    pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
     // floaters (added in 0.1.87, off until switched on)
-    boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    popups: panelSchema.default({ x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    cdPopups: panelSchema.default({ x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null }),
-    classOverlay: panelSchema.default({ x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
-    cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    boss: panelSchema.default({ x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    alerts: panelSchema.default({ x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    popups: panelSchema.default({ x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    cdPopups: panelSchema.default({ x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
+    castLog: panelSchema.default({ x: 700, y: 620, w: 340, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    classOverlay: panelSchema.default({ x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
   }),
   opacity: z.number().min(0.05).max(1),
   /** Hide the overlay while the system cursor is visible (in-game menus). */
@@ -499,6 +523,7 @@ export const settingsSchema = z.object({
   /** Buff bars and the cooldown panel. */
   effectsUi: effectsUiSchema.default(DEFAULT_EFFECTS_UI),
   popups: popupsSchema.default(DEFAULT_POPUPS),
+  castLog: castLogSchema.default(DEFAULT_CAST_LOG),
   /** Per-class overlays; a class missing here uses DEFAULT_CLASS_OVERLAY. */
   classOverlays: z.partialRecord(z.enum(CLASS_NAMES), classOverlaySchema).default({}),
   /** Size of the settings opened from the toolbar (inside the overlay), kept between runs. */
@@ -521,28 +546,29 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
 export const panelPatchSchema = z.object({
   id: z.enum(PANEL_IDS),
-  layout: panelBase.extend({ opacity: z.number().min(0.05).max(1).nullable() }).partial().strict(),
+  layout: panelBase.extend({ opacity: z.number().min(0.05).max(1).nullable(), onlyInCombat: z.boolean() }).partial().strict(),
 });
 export type PanelPatch = z.infer<typeof panelPatchSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   panels: {
-    meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    popups: { x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    cdPopups: { x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null },
-    classOverlay: { x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
-    cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    popups: { x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    cdPopups: { x: 700, y: 460, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    castLog: { x: 700, y: 620, w: 340, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    classOverlay: { x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
   },
   opacity: 0.94,
   hideOnCursor: true,
@@ -581,6 +607,7 @@ export const DEFAULT_SETTINGS: Settings = {
   effectsUi: DEFAULT_EFFECTS_UI,
   toolbar: { x: 1100, y: 24 },
   popups: DEFAULT_POPUPS,
+  castLog: DEFAULT_CAST_LOG,
   classOverlays: {},
   controlWindow: { w: 1180, h: 820, maximized: false },
   settingsDialog: { w: 1180, h: 820, maximized: false },
@@ -867,6 +894,8 @@ export interface EffectsSnapshot {
   party: { name: string; className: ClassName | null; buffs: BuffView[] }[];
   /** Your party (without you) in slot order with the last HP the game sent; null = not seen yet. */
   partyHp: { name: string; className: ClassName | null; cur: number | null; max: number | null }[];
+  /** Your last skill uses, newest last (id = running number, agoMs = how long ago at this snapshot). */
+  casts: { id: number; skill: number; name: string | null; icon: string | null; agoMs: number }[];
   /** Effects on the boss you hit (debuffs). */
   target: BuffView[];
   cooldowns: CooldownView[];
@@ -1127,6 +1156,6 @@ export interface OverlayApi {
   resetPetSession(): void;
   dismissDeath(): void;
   setOverlayMode(mode: OverlayMode): void;
-  /** Builds the NPC / dungeon name catalog from the installed Abyss Logs program (read-only file read). */
+  /** Builds the NPC / dungeon name catalog from another installed DPS meter (read-only file read). */
   importCatalog(): Promise<{ ok: boolean; message: string }>;
 }
