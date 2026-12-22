@@ -1,6 +1,6 @@
 import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
-import { dpsSeconds } from '@shared/dps';
+import { dpsSeconds, type DpsMode } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
 import { baseSkill, buffSkill, EffectTracker, isPressRecord, type SkillSetup } from './effects';
 import {
@@ -123,6 +123,8 @@ export interface EngineOptions {
   onEncounter?: (record: EncounterRecord) => void;
   /** Starts a character lookup; returns false when lookups are switched off. */
   requestLookup?: (name: string, server: number | null) => boolean;
+  /** How DPS is timed (the settings); default `own`. */
+  dpsMode?: () => DpsMode;
 }
 
 interface Profile {
@@ -278,9 +280,8 @@ class Fight {
 }
 
 /** Turns one saved/live player row into the numbers shown in the detail window. */
-export function buildDetail(row: EncounterRow, durationMs: number, title: string, ended = true): PlayerDetail {
-  // a finished fight counts from his first to his last hit; a live one up to now
-  const seconds = dpsSeconds(durationMs, row.joinedMs, ended ? row.lastMs : undefined);
+export function buildDetail(row: EncounterRow, durationMs: number, title: string, ended = true, mode: DpsMode = 'own'): PlayerDetail {
+  const seconds = dpsSeconds(durationMs, row.joinedMs, row.lastMs, { ended, mode });
   const heal = row.heal ?? 0;
   const frac = (n: number): number => (row.hits > 0 ? n / row.hits : 0);
   return {
@@ -294,7 +295,7 @@ export function buildDetail(row: EncounterRow, durationMs: number, title: string
     total: row.damage,
     dps: row.damage / seconds,
     heal,
-    hps: heal > 0 ? heal / dpsSeconds(durationMs, row.healJoinedMs, ended ? row.healLastMs : undefined) : 0,
+    hps: heal > 0 ? heal / dpsSeconds(durationMs, row.healJoinedMs, row.healLastMs, { ended, mode }) : 0,
     casts: row.casts,
     hits: row.hits,
     crit: frac(row.crits),
@@ -497,6 +498,10 @@ export class Engine {
   private deathRespawned = false;
   /** Last time you killed or were killed by a player: a short fight that ended this way is still worth saving. */
   private lastDuelEndAt = 0;
+
+  private dpsMode(): DpsMode {
+    return this.opts.dpsMode?.() ?? 'own';
+  }
 
   constructor(private readonly opts: EngineOptions) {
     if (opts.store.cooldownsVersion !== 4) {
@@ -1323,7 +1328,7 @@ export class Engine {
         card: this.card(name),
         isSelf: this.isSelfName(name),
         damage: tally.damage,
-        dps: tally.damage / dpsSeconds(durationMs, fight.joinedMs(tally), ended ? fight.leftMs(tally) : undefined),
+        dps: tally.damage / dpsSeconds(durationMs, fight.joinedMs(tally), fight.leftMs(tally), { ended, mode: this.dpsMode() }),
         share: total > 0 ? tally.damage / total : 0,
         record: withRecord ? (this.opts.store.rivals[name] ?? null) : null,
         duel: withRecord ? this.duelOf(name) : null,
@@ -1532,7 +1537,7 @@ export class Engine {
     const active = now - last <= this.pvpIdleMs();
     const durationMs = Math.max(1000, (active ? now : last) - mine.start);
     const row = [...this.encounterRows(mine, 'mine'), ...this.encounterRows(theirs, 'theirs')].find((r) => r.name === name);
-    return row ? buildDetail(row, durationMs, 'PvP', !active) : null;
+    return row ? buildDetail(row, durationMs, 'PvP', !active, this.dpsMode()) : null;
   }
 
   liveDetail(name: string, now: number): PlayerDetail | null {
@@ -1541,7 +1546,7 @@ export class Engine {
     const active = now - fight.last <= this.idleLimit(fight);
     const durationMs = Math.max(1000, (active ? now : fight.last) - fight.start);
     const row = this.encounterRows(fight).find((r) => r.name === name);
-    return row ? buildDetail(row, durationMs, 'Obecna walka', !active) : null;
+    return row ? buildDetail(row, durationMs, 'Obecna walka', !active, this.dpsMode()) : null;
   }
 
   private pruneHp(now: number): void {
@@ -1590,13 +1595,13 @@ export class Engine {
         damage: tally.damage,
         // his own window: from his first hit (a late joiner is not divided by time he was not hitting), up to now while the fight is on
         // and up to his last hit once it is over (somebody who died early is not divided by the time after)
-        dps: tally.damage / dpsSeconds(durationMs, fight.joinedMs(tally), active ? undefined : fight.leftMs(tally)),
+        dps: tally.damage / dpsSeconds(durationMs, fight.joinedMs(tally), fight.leftMs(tally), { ended: !active, mode: this.dpsMode() }),
         share: total > 0 ? tally.damage / total : 0,
         critRate: tally.hits > 0 ? tally.crits / tally.hits : 0,
         deaths: this.runDeaths.get(name) ?? 0,
         // healing over his own heal window, on the same rule as his DPS
         heal: tally.heal,
-        hps: tally.heal > 0 ? tally.heal / dpsSeconds(durationMs, fight.healJoinedMs(tally), active ? undefined : fight.healLeftMs(tally)) : 0,
+        hps: tally.heal > 0 ? tally.heal / dpsSeconds(durationMs, fight.healJoinedMs(tally), fight.healLeftMs(tally), { ended: !active, mode: this.dpsMode() }) : 0,
       }));
     // what the party deals is what its players deal: the sum of their own DPS (not the total over the whole fight, which a late joiner dilutes)
     const partyDps = rows.reduce((sum, r) => sum + r.dps, 0);

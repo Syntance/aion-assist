@@ -1,3 +1,4 @@
+import { DPS_MODES } from './dps';
 import { z } from 'zod';
 import type { PetRow, PetsSnapshot } from './pets';
 import { DEFAULT_HOTKEYS, isValidAccelerator } from './keys';
@@ -495,6 +496,8 @@ export const settingsSchema = z.object({
   healOthers: z.boolean().default(true),
   /** What the heal badge of a row shows: the amount healed, the heal per second, or both. */
   healValue: z.enum(['total', 'hps', 'both']).default('total'),
+  /** How DPS is timed: see dpsSeconds in shared/dps. */
+  dpsMode: z.enum(DPS_MODES).default('own'),
   /** Leave out token healing (below 5% of what the whole party healed, e.g. lifesteal of a damage dealer). */
   healHideSmall: z.boolean().default(true),
   /** Look for a newer version on GitHub in the background and download it. */
@@ -603,6 +606,7 @@ export const DEFAULT_SETTINGS: Settings = {
   healSelf: true,
   healOthers: true,
   healValue: 'total',
+  dpsMode: 'own',
   healHideSmall: true,
   autoUpdate: true,
   debugLog: false,

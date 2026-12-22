@@ -221,6 +221,7 @@ export function App() {
               {historyOpen && encounterId && (
                 <PlayersWindow
                   id={encounterId}
+                  dpsMode={snap.settings.dpsMode}
                   activeName={detail?.source === encounterId ? detail.name : null}
                   onDetail={(name, source) => setDetail({ name, source })}
                   onClose={() => {

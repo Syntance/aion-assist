@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { EncounterRecord, EncounterSummary, HistoryData, KillEntry, NameKind, RunSummary } from '@shared/types';
 import { dayKey } from '@shared/day';
-import { dpsSeconds } from '@shared/dps';
+import { dpsSeconds, type DpsMode } from '@shared/dps';
 import { groupByOpponent, UNKNOWN_RIVAL, type FightResult, type OpponentGroup } from '@shared/opponents';
 import { clock, compact, grouped, percent } from '../format';
 import { ClassIcon } from './ClassIcon';
@@ -37,7 +37,10 @@ export function PlayersWindow({
   onDetail,
   onClose,
   activeName,
+  dpsMode = 'own',
 }: {
+  /** How DPS is timed (the settings). */
+  dpsMode?: DpsMode;
   id: string;
   onDetail: Props['onDetail'];
   onClose: () => void;
@@ -67,8 +70,8 @@ export function PlayersWindow({
       return { ...n, [kind]: next };
     });
   };
-  // what the party dealt per second: the sum of its players' own DPS (each from his first to his last hit)
-  const partyDps = rec ? rec.rows.reduce((sum, r) => sum + r.damage / dpsSeconds(rec.durationMs, r.joinedMs, r.lastMs), 0) : 0;
+  // what the party dealt per second: the sum of its players' DPS, each timed as the settings say
+  const partyDps = rec ? rec.rows.reduce((sum, r) => sum + r.damage / dpsSeconds(rec.durationMs, r.joinedMs, r.lastMs, { mode: dpsMode }), 0) : 0;
   const dict = names ?? { skills: {}, npcs: {}, maps: {}, dungeons: {} };
   const groups: { title: string | null; tone: string; rows: EncounterRecord['rows']; total: number }[] = !rec
     ? []
@@ -137,7 +140,7 @@ export function PlayersWindow({
                     </span>
                   </span>
                   <span className="num flex flex-col items-end">
-                    <span className="text-[14px] font-bold">{compact(row.damage / dpsSeconds(rec.durationMs, row.joinedMs, row.lastMs))}/s</span>
+                    <span className="text-[14px] font-bold">{compact(row.damage / dpsSeconds(rec.durationMs, row.joinedMs, row.lastMs, { mode: dpsMode }))}/s</span>
                     <span className="text-[10px] text-ink-dim">
                       {percent(g.total > 0 ? row.damage / g.total : 0)} · {compact(row.damage)}
                     </span>

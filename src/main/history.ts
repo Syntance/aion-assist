@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { dayKey } from '@shared/day';
-import { dpsSeconds } from '@shared/dps';
+import { dpsSeconds, type DpsMode } from '@shared/dps';
 import { UNKNOWN_SOURCE } from '@shared/opponents';
 import type { EncounterRecord, EncounterSummary, HistoryData, NameKind, NamesData, RunSummary } from '@shared/types';
 
@@ -47,6 +47,7 @@ export class NamesStore {
   constructor(
     dir: string,
     private readonly persist = true,
+    private readonly dpsMode: () => DpsMode = () => 'own',
   ) {
     this.file = join(dir, 'names.json');
     if (persist && existsSync(this.file)) {
@@ -96,6 +97,7 @@ export class HistoryStore {
   constructor(
     dir: string,
     private readonly persist = true,
+    private readonly dpsMode: () => DpsMode = () => 'own',
   ) {
     this.file = join(dir, 'history.json');
     if (persist && existsSync(this.file)) {
@@ -152,7 +154,7 @@ export class HistoryStore {
       npcCode: rec.npcCode,
       npcMaxHp: rec.npcMaxHp,
       players: rec.rows.length,
-      top: top ? { name: top.name, dps: top.damage / dpsSeconds(rec.durationMs, top.joinedMs, top.lastMs) } : null,
+      top: top ? { name: top.name, dps: top.damage / dpsSeconds(rec.durationMs, top.joinedMs, top.lastMs, { mode: this.dpsMode() }) } : null,
       ...(rec.kind === 'pvp'
         ? { theirsTotal: rec.theirsTotal ?? 0, opponents: rec.rows.filter((r) => r.side === 'theirs' && r.name !== UNKNOWN_SOURCE).map((r) => r.name) }
         : {}),

@@ -1,19 +1,32 @@
 /**
- * A player's DPS is his damage over HIS OWN window, not over the whole fight: it starts at his first hit (not at the first hit of
- * anyone) and, once the fight is over, ends at his last hit. So somebody who joins late, or only comes for the last phase, is not
- * divided by time he was not hitting, and somebody who died early is not divided by the time after he stopped. While the fight is
- * still on, the window runs to "now", so the number falls when a player stops hitting.
+ * How a player's DPS is timed (Settings -> DPS meter). Damage totals are never touched, only the seconds they are divided by.
  *
- * `joinedMs` is how long after the fight started the player first dealt damage and `lastMs` how long after it started he last did
- * (both absent in older saves: the whole fight). `lastMs` is passed only for a finished fight; a live one ends at `fightMs`.
- * The window never gets shorter than 3 s (or the fight itself when that is shorter): one hit right before the end must not read as
- * a six-figure DPS. The damage totals are not touched by any of this.
+ * - `own` (default): HIS window, from his first hit. While the fight is on it runs to "now", so the number falls when he stops
+ *   hitting; once it is over it ends at his last hit. A late joiner is not divided by time he was not there, nor somebody who
+ *   died early by the time after.
+ * - `firstLast`: from his first hit to his last one, also while the fight is on: what he dealt while he was dealing it, the
+ *   number does not sink while he is between pulls or dead.
+ * - `fight`: the whole fight, the same seconds for everyone (as most meters and rankings do).
+ *
+ * `joinedMs` / `lastMs` are how long after the fight started the player first / last dealt damage (absent in older saves: the
+ * whole fight). The window never gets shorter than 3 s (or the fight itself when that is shorter): one hit right before the end
+ * must not read as a six-figure DPS.
  */
+export const DPS_MODES = ['own', 'firstLast', 'fight'] as const;
+export type DpsMode = (typeof DPS_MODES)[number];
+
 export const MIN_DPS_WINDOW_MS = 3000;
 
-export function dpsSeconds(fightMs: number, joinedMs?: number | null, lastMs?: number | null): number {
-  const joined = Math.max(0, joinedMs ?? 0);
-  const end = lastMs === null || lastMs === undefined ? fightMs : Math.min(fightMs, Math.max(joined, lastMs));
+export function dpsSeconds(
+  fightMs: number,
+  joinedMs?: number | null,
+  lastMs?: number | null,
+  { ended = true, mode = 'own' }: { ended?: boolean; mode?: DpsMode } = {},
+): number {
   const floor = Math.min(MIN_DPS_WINDOW_MS, Math.max(1000, fightMs));
+  if (mode === 'fight') return Math.max(floor, fightMs) / 1000;
+  const joined = Math.max(0, joinedMs ?? 0);
+  const useLast = lastMs !== null && lastMs !== undefined && (ended || mode === 'firstLast');
+  const end = useLast ? Math.min(fightMs, Math.max(joined, lastMs)) : fightMs;
   return Math.max(floor, end - joined) / 1000;
 }

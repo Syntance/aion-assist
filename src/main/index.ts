@@ -94,7 +94,7 @@ function main(): void {
   const settings = () => store.data.settings;
   const armory = new Armory();
   const persistData = !demoMode && shotPath === null;
-  const history = new HistoryStore(app.getPath('userData'), persistData);
+  const history = new HistoryStore(app.getPath('userData'), persistData, () => store.data.settings.dpsMode);
   const names = new NamesStore(app.getPath('userData'), persistData);
   const petFile = loadPetStore(app.getPath('userData'), persistData);
   const pets = new PetBook({
@@ -205,6 +205,7 @@ function main(): void {
     store: store.data,
     knownDungeon,
     fightIdleMs: () => settings().fightIdleSec * 1000,
+    dpsMode: () => settings().dpsMode,
     skillSetup: (skill) => ({
       charges: settings().popups.skillCharges[String(skill)] ?? 1,
       cdMs: (settings().popups.skillCooldown[String(skill)] ?? 0) * 1000 || null,
@@ -722,7 +723,7 @@ function main(): void {
       const row = rec?.rows.find((r) => r.name === rawName);
       if (rec && row) {
         const boss = rec.kind === 'pvp' ? 'PvP' : rec.npcCode !== null ? (npcName(rec.npcCode) ?? `NPC #${rec.npcCode}`) : 'Walka';
-        detail = buildDetail(row, rec.durationMs, boss);
+        detail = buildDetail(row, rec.durationMs, boss, true, settings().dpsMode);
       }
     }
     if (!detail) return null;

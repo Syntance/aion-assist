@@ -1,3 +1,4 @@
+import { DPS_MODES, type DpsMode } from '@shared/dps';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
@@ -27,6 +28,13 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'privacy', label: 'Dane i prywatność', icon: 'M8 1.5l5 2v4c0 3-2 5.2-5 7-3-1.8-5-4-5-7v-4Z' },
   { id: 'about', label: 'O aplikacji', icon: 'M8 2a6 6 0 1 0 0.01 0ZM8 7v4M8 5v.01' },
 ];
+
+/** What each way of timing DPS means, under the choice. */
+const DPS_MODE_HINT: Record<DpsMode, string> = {
+  firstLast: 'Obrażenia gracza dzielone przez czas od jego pierwszego do ostatniego uderzenia, także w trakcie walki. Najbliżej tego, ile naprawdę zadaje, gdy bije: liczba nie spada, gdy czeka, przenosi się albo leży.',
+  own: 'Od pierwszego uderzenia gracza do teraz, a po walce do jego ostatniego uderzenia. W trakcie walki DPS spada, gdy gracz przestaje bić.',
+  fight: 'Ten sam czas dla wszystkich: cała walka od pierwszego uderzenia kogokolwiek do końca. Tak liczy większość rankingów; kto dołączył później albo padł, ma niższy DPS.',
+};
 
 export function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -1112,6 +1120,26 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
       )}
       {part === 'meter' && (
       <>
+      <Section title="Liczenie DPS">
+        <Row
+          title="Sposób liczenia"
+          hint={DPS_MODE_HINT[settings.dpsMode]}
+        >
+          <select
+            className={`${control} w-72`}
+            aria-label="Sposób liczenia DPS"
+            value={settings.dpsMode}
+            onChange={(e) => {
+              const mode = DPS_MODES.find((m) => m === e.target.value);
+              if (mode) api.updateSettings({ dpsMode: mode });
+            }}
+          >
+            <option value="firstLast">Od pierwszego do ostatniego uderzenia</option>
+            <option value="own">Od pierwszego uderzenia do teraz</option>
+            <option value="fight">Cała walka (jak w rankingach)</option>
+          </select>
+        </Row>
+      </Section>
       <Section title="Leczenie w tabeli DPS">
         <Row
           title="Pokaż leczenie"
