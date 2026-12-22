@@ -719,6 +719,15 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
             ))}
           </select>
         </Row>
+        <Row title="Całe okno znika po walce" hint="Po tylu sekundach bez walki chowa wszystkie powiadomienia o cooldownach (wracają w następnej walce). „Nigdy” = widać je cały czas.">
+          <select className={`${control} w-24`} aria-label="Kiedy znika całe okno powiadomień o cooldownach" value={cfg.cdHideAfterFightSec} onChange={(e) => set({ cdHideAfterFightSec: Number(e.target.value) })}>
+            {[0, 5, 10, 15, 30, 60, 120, 300].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? 'nigdy' : n >= 60 ? `${n / 60} min` : `${n} s`}
+              </option>
+            ))}
+          </select>
+        </Row>
         <Row title="Nieużyte znika po" hint="Gdy nie użyjesz gotowej umiejętności. „Nigdy” = zostaje do użycia.">
           <select className={`${control} w-24`} aria-label="Kiedy znika nieużyte powiadomienie" value={cfg.readyMaxSec} onChange={(e) => set({ readyMaxSec: Number(e.target.value) })}>
             {[0, 5, 10, 15, 30, 60, 120].map((n) => (

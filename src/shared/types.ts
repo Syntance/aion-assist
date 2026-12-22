@@ -290,6 +290,8 @@ export const popupsSchema = z.object({
   usedHideSec: z.number().min(0).max(5).default(0.5),
   /** Cooldown pop-ups shown at once (buff pop-ups have their own maxShown). */
   cdMaxShown: z.number().int().min(1).max(20).default(6),
+  /** The whole cooldown pop-up window hides this many seconds after a fight (0 = never). */
+  cdHideAfterFightSec: z.number().int().min(0).max(600).default(0),
   /** The key each skill is bound to in the game, typed by the user (the game does not send it). */
   skillKeys: z.record(z.string().regex(/^\d+$/), z.string().max(12)).default({}),
   /** Charges of a skill (Ambush: 2), set by hand: the game does not send them. */
@@ -405,6 +407,7 @@ export const DEFAULT_POPUPS: PopupSettings = {
   skillLead: {},
   usedHideSec: 0.5,
   cdMaxShown: 6,
+  cdHideAfterFightSec: 0,
   skillKeys: {},
   skillCharges: {},
   skillCooldown: {},

@@ -173,6 +173,7 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
   snapRef.current = snap;
   const got = useRef<{ snap: OverlaySnapshot | null; at: number }>({ snap: null, at: 0 });
   const maxSeen = useRef(new Map<number, number>());
+  const lastFight = useRef(Date.now());
   const seen = useRef(new Map<number, { name: string; icon: string | null }>());
   const step = (): void => {
     const s = snapRef.current;
@@ -220,7 +221,10 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
     );
     state.current = next;
     setList((cur) => (cur.length === 0 && next.popups.length === 0 ? cur : next.popups));
-    if (becameReady.length > 0 && s.settings.panels.cdPopups.visible) {
+    if (s.meter.active || s.pvp.active) lastFight.current = now;
+    const hideSec = cfg.cdHideAfterFightSec;
+    const hidden = hideSec > 0 && !(s.meter.active || s.pvp.active) && now - lastFight.current >= hideSec * 1000;
+    if (becameReady.length > 0 && s.settings.panels.cdPopups.visible && !hidden) {
       if (cfg.sound) chime(s.settings.alerts.volume);
       if (cfg.voice) speak(becameReady.map((p) => `${p.name} gotowe`).join(', '), s.settings.alerts);
     }
@@ -303,10 +307,22 @@ const SAMPLE = (now: number): CdPopup[] => [
   { id: -3, skill: 13_100_000, name: 'Savage Roar', icon: 'AS_SKILL_010', phase: 'used', readyAt: now, since: now },
 ];
 
+/** Whether the cooldown pop-ups are out of the fight long enough to hide (the setting; 0 = never). */
+function useHiddenAfterFight(snap: OverlaySnapshot | null): boolean {
+  const last = useRef(Date.now());
+  const fighting = snap !== null && (snap.meter.active || snap.pvp.active);
+  const now = Date.now();
+  if (fighting) last.current = now;
+  const sec = snap?.settings.popups.cdHideAfterFightSec ?? 0;
+  return sec > 0 && !fighting && now - last.current >= sec * 1000;
+}
+
 export function CdPopupsFloater({ snap, popups }: { snap: OverlaySnapshot; popups: CdPopup[] }) {
   const preview = useContext(PreviewContext);
   const editMode = !preview && (snap.editMode || snap.altMode);
   const cfg = snap.settings.popups;
+  const hidden = useHiddenAfterFight(snap);
+  if (hidden && !editMode && !preview) return null;
   const now = Date.now();
   const list = popups.length > 0 ? popups.slice(-cfg.cdMaxShown) : editMode || preview ? SAMPLE(now).slice(0, cfg.cdMaxShown) : [];
   if (list.length === 0) return null;
