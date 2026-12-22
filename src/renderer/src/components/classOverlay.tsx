@@ -17,59 +17,125 @@ import { useCatalog } from './settingsExtras';
  */
 
 export interface ClassInfo {
-  /** The main buff's name in the game data (picked for you when you switch the overlay on). */
-  main: string | null;
+  /** Short name of the overlay, shown in the settings ("Nakładka Furor"). */
+  title: string;
+  /** The main buff's id in the game data (the overlay starts with it). */
+  mainKey: number | null;
+  /** Other ids of the same buff (the enhanced Spirit's Descent). */
+  mainAlso: number[];
+  /** The main stacks are separate copies of this effect, counted (Templar's preparation). */
+  stackFrom: number | null;
   slots: number;
-  /** A second buff with stacks, in a small row. */
-  second: { name: string; slots: number } | null;
-  /** Segment colours by stage (Sorcerer's fragments). */
+  /** The other main display you can pick instead (Sorcerer: Hellfire, Spiritmaster: Dimensional Control). */
+  alt: { label: string; key: number } | null;
+  /** Label of the default main display (when there is an alternative). */
+  mainLabel: string;
+  /** The Spiritmaster can show only the summons (no main element). */
+  summons: boolean;
+  /** Skills the overlay starts with (Brawler: the two beside Martial Spirit). */
+  skills: number[];
+  /** Segment colours by stage. */
   stages: string[];
+  /** Seconds before the end that turn the time red. */
+  expiringSec: number;
   /** 'hp': the party's HP is the main display; 'effects': chosen effects beside each member. */
   party: 'hp' | 'effects' | null;
+  /** How "hide when inactive" reads for this class. */
+  hideLabel: string;
+  hideHint: string;
+  /** Preview states in the settings: 'inactive', a stack count, or 'active'. */
+  states: (number | 'inactive' | 'active' | 'enhanced')[];
   /** What the class's main display is, shown in the settings. */
   about: string;
   /** Something we can not show yet. */
   note: string | null;
 }
 
+/** Version of the built-in class buffs below; a save from an older version takes the current ones. */
+export const CLASS_PRESET = 2;
+
+const HIDE_INACTIVE = { hideLabel: 'Chowaj całą nakładkę, gdy buf nie jest aktywny', hideHint: 'Chowa też rząd umiejętności. Wraca, gdy buf wejdzie.' };
+const HIDE_ZERO = { hideLabel: 'Chowaj przy 0 stackach', hideHint: 'Cała nakładka znika przy 0 stackach i wraca z pierwszym stackiem.' };
+
 export const CLASS_INFO: Record<ClassName, ClassInfo> = {
-  gladiator: { main: 'Attack Preparation', slots: 3, second: null, stages: [], party: null, about: 'Stacki przygotowania ataku. Może chować się przy 0 stackach.', note: null },
-  templar: { main: 'Judgment', slots: 2, second: null, stages: ['#5aa0ff', '#5aa0ff'], party: null, about: 'Stacki przygotowania (niebieskie) i buf Judgment.', note: null },
-  ranger: { main: 'Inspiration', slots: 0, second: { name: 'Barrage', slots: 3 }, stages: [], party: null, about: 'Buf Inspiration, a pod nim Barrage ze stackami.', note: null },
-  assassin: { main: 'Bloodlust', slots: 3, second: { name: 'Insignia', slots: 5 }, stages: [], party: null, about: 'Bloodlust ze stackami i czasem oraz Insignia (do 5 stacków).', note: null },
-  sorcerer: { main: "Winter's Fragment", slots: 3, second: { name: 'Hellfire', slots: 0 }, stages: ['#7fd3ff', '#4f9bff', '#b48cf0'], party: null, about: "Fragmenty Winter's Fragment w kolorach etapów, obok Hellfire (cooldown i czas bufa).", note: null },
-  spiritmaster: { main: "Spirit's Descent", slots: 0, second: { name: 'Elemental Fusion', slots: 3 }, stages: [], party: null, about: "Spirit's Descent i Elemental Fusion ze stackami.", note: null },
-  cleric: { main: null, slots: 0, second: null, stages: [], party: 'hp', about: 'HP drużyny: do 5 osób bez ciebie, z klasą, nickiem, HP i paskiem.', note: null },
-  chanter: { main: null, slots: 0, second: null, stages: [], party: 'effects', about: 'Drużyna z wybranymi efektami (mantry, bufy) przy osobach, które je mają.', note: null },
+  gladiator: {
+    title: 'Furor', mainKey: 111000071, mainAlso: [], stackFrom: null, slots: 2, alt: null, mainLabel: 'Furor', summons: false, skills: [], stages: [], expiringSec: 1, party: null, ...HIDE_ZERO,
+    states: ['inactive', 1, 2], about: 'Furor: 2 stacki, czas i pasek.', note: null,
+  },
+  templar: {
+    title: 'Power of Judgment', mainKey: 122400502, mainAlso: [], stackFrom: 122400501, slots: 2, alt: null, mainLabel: 'Power of Judgment', summons: false, skills: [], stages: ['#5aa0ff', '#5aa0ff'], expiringSec: 3, party: null,
+    hideLabel: 'Chowaj bez stacków i bez aktywnego bufa', hideHint: 'Chowa tylko przy 0 stackach przygotowania i nieaktywnym Power of Judgment. Gdy buf trwa, nakładka zostaje.',
+    states: ['inactive', 1, 2, 'active'], about: 'Stacki przygotowania (do 2) i aktywny Power of Judgment z czasem.', note: null,
+  },
+  ranger: {
+    title: 'Inspiration', mainKey: 140800071, mainAlso: [], stackFrom: null, slots: 0, alt: null, mainLabel: 'Inspiration', summons: false, skills: [], stages: [], expiringSec: 3, party: null, ...HIDE_INACTIVE,
+    states: ['inactive', 'active'], about: 'Inspiration: czas i pasek.', note: null,
+  },
+  assassin: {
+    title: 'Insignia', mainKey: 130000021, mainAlso: [], stackFrom: null, slots: 3, alt: null, mainLabel: 'Bloodlust', summons: false, skills: [], stages: [], expiringSec: 3, party: null, ...HIDE_ZERO,
+    states: ['inactive', 1, 2, 3], about: 'Bloodlust: do 3 stacków insygniów z czasem.', note: null,
+  },
+  sorcerer: {
+    title: "Winter's Fragment", mainKey: 151100301, mainAlso: [], stackFrom: null, slots: 1, alt: { label: 'Hellfire', key: 15060000 }, mainLabel: "Winter's Fragment", summons: false, skills: [], stages: ['#98e8ff'], expiringSec: 3, party: null,
+    hideLabel: 'Chowaj przy 0 fragmentach', hideHint: 'Cała nakładka znika, gdy nie masz fragmentu.',
+    states: ['inactive', 1], about: "Winter's Fragment (fragment i czas) albo Hellfire.", note: null,
+  },
+  spiritmaster: {
+    title: "Spirit's Descent", mainKey: 167300011, mainAlso: [167300012], stackFrom: null, slots: 0, alt: { label: 'Dimensional Control', key: 16330000 }, mainLabel: "Spirit's Descent", summons: true, skills: [], stages: [], expiringSec: 3, party: null,
+    hideLabel: 'Chowaj całą nakładkę, gdy buf nie jest aktywny', hideHint: "Chowa też rząd umiejętności, gdy nie ma ani zwykłego, ani wzmocnionego Spirit's Descent.",
+    states: ['inactive', 'active', 'enhanced'], about: "Spirit's Descent (zwykły i wzmocniony), Dimensional Control albo tylko przywołańce.", note: null,
+  },
+  cleric: {
+    title: 'HP drużyny', mainKey: null, mainAlso: [], stackFrom: null, slots: 0, alt: null, mainLabel: '', summons: false, skills: [], stages: [], expiringSec: 3, party: 'hp', ...HIDE_INACTIVE,
+    states: ['inactive', 'active'], about: 'HP drużyny: do 5 osób bez ciebie, z klasą, nickiem, HP i paskiem.', note: null,
+  },
+  chanter: {
+    title: 'HP drużyny', mainKey: null, mainAlso: [], stackFrom: null, slots: 0, alt: null, mainLabel: '', summons: false, skills: [], stages: [], expiringSec: 3, party: 'effects', ...HIDE_INACTIVE,
+    states: ['inactive', 'active'], about: 'HP drużyny z wybranymi efektami (mantry, bufy) przy osobach, które je mają.', note: null,
+  },
   brawler: {
-    main: 'Rampage',
-    slots: 0,
-    second: null,
-    stages: [],
-    party: null,
-    about: 'Rampage i umiejętności z cooldownami.',
-    note: 'Paska Rage jeszcze nie odczytujemy z pakietów gry. Pojawi się, gdy znajdziemy, gdzie gra go wysyła.',
+    title: 'Martial Spirit', mainKey: 190900001, mainAlso: [], stackFrom: null, slots: 0, alt: null, mainLabel: 'Martial Spirit', summons: false, skills: [19160000, 19200000], stages: [], expiringSec: 3, party: null,
+    hideLabel: 'Chowaj, gdy buf i główne cooldowny są nieaktywne', hideHint: 'Chowa też rząd umiejętności, gdy obie główne umiejętności są gotowe, a buf nie trwa.',
+    states: ['inactive', 'active'], about: 'Martial Spirit, a obok cooldowny Ascending Blow i Exploding Fist.', note: null,
   },
 };
 
-/** What a class starts with before you change anything (stack counts, stage colours, party display). */
+/** What a class starts with before you change anything (its buff, stacks, stage colours, party display). */
 export function classDefaults(cls: ClassName): ClassOverlaySettings {
   const info = CLASS_INFO[cls];
   return {
     ...DEFAULT_CLASS_OVERLAY,
+    mainKey: info.mainKey,
     stackSlots: info.slots,
-    secondSlots: info.second?.slots ?? 0,
+    skills: info.skills,
+    expiringSec: info.expiringSec,
     segmentColors: info.stages,
     party: { ...DEFAULT_CLASS_OVERLAY.party, show: info.party !== null },
+    preset: CLASS_PRESET,
   };
 }
 
-export const classOverlayCfg = (snap: OverlaySnapshot, cls: ClassName): ClassOverlaySettings => ({
-  ...classDefaults(cls),
-  ...snap.settings.classOverlays[cls],
-});
+/** The class's settings: saved ones over the defaults; a save made with older built-in buffs gets the current ones. */
+export const classOverlayCfg = (snap: Pick<OverlaySnapshot, 'settings'>, cls: ClassName): ClassOverlaySettings => {
+  const base = classDefaults(cls);
+  const saved = snap.settings.classOverlays[cls];
+  if (!saved) return base;
+  if (saved.preset >= CLASS_PRESET) return { ...base, ...saved };
+  return {
+    ...base,
+    ...saved,
+    mainKey: base.mainKey,
+    secondKey: null,
+    secondSlots: 0,
+    stackSlots: base.stackSlots,
+    segmentColors: base.segmentColors,
+    expiringSec: base.expiringSec,
+    skills: saved.skills.length > 0 ? saved.skills : base.skills,
+    preset: CLASS_PRESET,
+  };
+};
 
-/** The class's own buff by name in the game data (for the suggested main and second buff). */
+/** The class's own buff by name in the game data. */
 export function findClassEffect(cat: GameCatalog | null, cls: ClassName, name: string | null): number | null {
   if (!cat || !name) return null;
   const own = cat.effects.filter((e) => e.name === name && e.kind !== 'debuff');
@@ -79,15 +145,39 @@ export function findClassEffect(cat: GameCatalog | null, cls: ClassName, name: s
 export const selfClass = (snap: OverlaySnapshot): ClassName | null => snap.meter.rows.find((r) => r.isSelf)?.card.className ?? null;
 
 const skillBase = (skill: number): number => Math.floor(skill / 10_000) * 10_000;
+/** A skill id (ends in 0000, under 100M) rather than an effect id: match the buff that skill gives. */
+const isSkillKey = (key: number): boolean => key < 100_000_000 && key % 10_000 === 0;
 
-/** A buff on you now (matched by its game-data key or its own id). */
-export function findBuff(self: BuffView[], key: number | null): BuffView | null {
+/** A buff on you now (matched by its game-data key, its own id, or the skill it comes from). */
+export function findBuff(self: BuffView[], key: number | null, also: number[] = []): BuffView | null {
   if (key === null) return null;
-  return self.find((b) => b.key === key || b.id === key) ?? null;
+  const ids = [key, ...also];
+  return self.find((b) => ids.includes(b.key) || ids.includes(b.id) || (isSkillKey(key) && b.skill === key)) ?? null;
 }
 
-/** The main buff on you now. */
-export const mainBuff = (self: BuffView[], cfg: ClassOverlaySettings): BuffView | null => findBuff(self, cfg.mainKey);
+/** The big element's buff for the picked main display (null = none: summons only). */
+export function mainKeyOf(cls: ClassName | null, cfg: ClassOverlaySettings): number | null {
+  if (cfg.mainDisplay === 'summons') return null;
+  const alt = cls ? CLASS_INFO[cls].alt : null;
+  return cfg.mainDisplay === 'alt' && alt ? alt.key : cfg.mainKey;
+}
+
+/** The main buff on you now; for counted stacks (Templar) a stand-in carries the count while the buff is off. */
+export function mainBuff(self: BuffView[], cfg: ClassOverlaySettings, cls: ClassName | null = null): BuffView | null {
+  const info = cls ? CLASS_INFO[cls] : null;
+  const key = mainKeyOf(cls, cfg);
+  const usesDefault = info !== null && key === info.mainKey;
+  const buff = findBuff(self, key, usesDefault ? info.mainAlso : []);
+  if (!usesDefault || info.stackFrom === null) return buff;
+  const count = Math.min(cfg.stackSlots || Infinity, self.filter((b) => b.id === info.stackFrom || b.key === info.stackFrom).reduce((n, b) => n + Math.max(1, b.stacks), 0));
+  return buff ? { ...buff, stacks: count } : count > 0 ? { ...STAND_IN, stacks: count } : null;
+}
+
+/** Stacks without the buff itself (Templar preparation before Power of Judgment). */
+const STAND_IN: BuffView = { id: 0, key: 0, skill: null, name: null, icon: null, kind: 'buff', leftMs: null, durationMs: null, mine: true, stacks: 0 };
+
+/** The enhanced form of the main buff is on (Spirit's Descent). */
+export const isEnhanced = (buff: BuffView | null, cls: ClassName | null): boolean => buff !== null && cls !== null && CLASS_INFO[cls].mainAlso.includes(buff.id);
 
 export interface SkillState {
   skill: number;
@@ -243,7 +333,7 @@ function PartyList({ cfg, members }: { cfg: ClassOverlaySettings; members: Party
 }
 
 /** Just the drawing, shared by the overlay on the game and the preview in the settings. */
-export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], party = [], skills, skillInfo }: {
+export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], party = [], skills, skillInfo, enhanced = false }: {
   cls: ClassName;
   cfg: ClassOverlaySettings;
   main: OverlayView | null;
@@ -253,7 +343,10 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
   party?: PartyMemberView[];
   skills: SkillState[];
   skillInfo: (skill: number) => { name: string | null; icon: string | null };
+  /** The enhanced form of the main buff is on (Spirit's Descent). */
+  enhanced?: boolean;
 }) {
+  const fade = cfg.animations ? 'transition-opacity duration-200' : '';
   const accent = cfg.color ?? CLASS_VAR(cls);
   const active = main !== null && main.leftMs !== null;
   const full = active && cfg.stackSlots > 0 && main.stacks >= cfg.stackSlots;
@@ -262,12 +355,13 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
   const size = cfg.size;
   const showParty = cfg.party.show && party.length > 0;
   const split = showParty && cfg.party.layout === 'split';
-  const showSkills = skills.length > 0 && !(cfg.hideSkillsInactive && main !== null && !active);
+  const showSkills = skills.length > 0 && !cfg.mainOnly && !(cfg.hideSkillsInactive && main !== null && !active);
+  const stacksOn = active || (main !== null && main.stacks > 0);
   return (
     <div className="flex flex-col gap-2 p-1.5">
       {showParty && <PartyList cfg={cfg} members={split ? party.slice(0, 3) : party} />}
       {main && (
-        <div className={`flex items-center gap-3 transition-opacity duration-200 ${active ? '' : 'opacity-45'}`}>
+        <div className={`flex items-center gap-3 ${fade} ${stacksOn ? '' : 'opacity-45'}`}>
           <span
             className="on-game-icon relative block shrink-0 overflow-hidden rounded-[8px]"
             style={{ width: size, height: size, boxShadow: `0 0 0 ${full && cfg.highlightMax ? 2 : 1}px ${full && cfg.highlightMax ? GOLD : accent}` }}
@@ -281,16 +375,21 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
                   {main.name}
                 </span>
               )}
+              {enhanced && active && (
+                <span className="on-game shrink-0 text-[11px] font-bold" style={{ color: GOLD }}>
+                  wzmocniony
+                </span>
+              )}
               <span className={`on-game num ml-auto font-extrabold leading-none ${expiring ? 'text-bad' : 'text-ink'}`} style={{ fontSize: Math.max(18, Math.round(size * 0.55)) }}>
                 {active && main.leftMs !== null ? timeText(main.leftMs, cfg.tenths) : ''}
               </span>
             </span>
             {cfg.stackSlots > 0 && (
-              <Segments slots={cfg.stackSlots} stacks={main.stacks} active={active} accent={accent} colors={cfg.segmentColors} full={full} gold={cfg.highlightMax} showEmpty={cfg.showEmpty} label="Stacki" />
+              <Segments slots={cfg.stackSlots} stacks={main.stacks} active={stacksOn} accent={accent} colors={cfg.segmentColors} full={full} gold={cfg.highlightMax} showEmpty={cfg.showEmpty} label="Stacki" />
             )}
             {cfg.showBar && (
               <span className="block h-[5px] overflow-hidden rounded-full bg-black/45" aria-hidden="true">
-                <span className="block h-full" style={{ width: `${frac * 100}%`, background: expiring ? 'var(--color-bad)' : accent }} />
+                <span className={`block h-full ${cfg.animations ? 'transition-[width] duration-200' : ''}`} style={{ width: `${frac * 100}%`, background: expiring ? 'var(--color-bad)' : accent }} />
               </span>
             )}
           </span>
@@ -383,7 +482,9 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
   const editMode = !preview && (snap.editMode || snap.altMode);
   const cls = selfClass(snap);
   const cfg = cls ? classOverlayCfg(snap, cls) : DEFAULT_CLASS_OVERLAY;
-  const buff = mainBuff(snap.effects.self, cfg);
+  const info = cls ? CLASS_INFO[cls] : null;
+  const key = mainKeyOf(cls, cfg);
+  const buff = mainBuff(snap.effects.self, cfg, cls);
   const buff2 = findBuff(snap.effects.self, cfg.secondKey);
   const extraBuffs = cfg.extraKeys.map((k) => findBuff(snap.effects.self, k));
   const cat = useCatalog();
@@ -391,12 +492,17 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
   useMaxStackAlert(snap, on && cfg.alertMax, cfg, buff, cfg.stackSlots);
   useMaxStackAlert(snap, on && cfg.alertSecondMax, cfg, buff2, cfg.secondSlots);
   const inCombat = useInCombat(snap.meter.active || snap.pvp.active, cfg.combatHideSec);
+  const bossFight = useInCombat(snap.meter.active && snap.meter.focus !== null, cfg.combatHideSec);
   if (!cls) return editMode ? <Hint snap={snap} text="Nakładka klasy pojawi się, gdy aplikacja rozpozna twoją klasę." /> : null;
   if (!cfg.enabled) return editMode ? <Hint snap={snap} text="Nakładka dla tej klasy jest wyłączona (Ustawienia → Nakładki klas)." /> : null;
   const party = cfg.party.show ? partyView(snap, cfg, cat) : [];
   // "hide when not active" never hides a party display that has members to show
-  const nothingOn = buff === null && buff2 === null && extraBuffs.every((b) => b === null) && (cfg.mainKey !== null || cfg.secondKey !== null || cfg.extraKeys.length > 0) && party.length === 0;
-  const hidden = (cfg.onlyInCombat && !inCombat) || (cfg.hideInactive && nothingOn);
+  const skills = skillStates(snap.effects.cooldowns, cfg);
+  // the Brawler's overlay also stays while one of its main skills is on cooldown
+  const mainSkillsBusy = cls === 'brawler' && skills.some((s) => s.cd !== null);
+  const nothingOn = buff === null && buff2 === null && extraBuffs.every((b) => b === null) && (key !== null || cfg.secondKey !== null || cfg.extraKeys.length > 0) && party.length === 0 && !mainSkillsBusy;
+  const hidden =
+    (cfg.onlyInCombat && !inCombat) || (cfg.onlyBossFights && !bossFight) || (snap.settings.classOverlayHideDead && snap.selfDead) || (cfg.hideInactive && nothingOn);
   if (hidden && !editMode) return null;
   const known = new Map(snap.effects.known.map((k) => [skillBase(k.skill), k]));
   return (
@@ -404,11 +510,12 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
       <ClassOverlayView
         cls={cls}
         cfg={cfg}
-        main={buffView(buff, cfg.mainKey, cat, 'Główny buf')}
+        main={buffView(buff, key, cat, info?.title ?? 'Główny buf')}
+        enhanced={isEnhanced(buff, cls)}
         second={buffView(buff2, cfg.secondKey, cat, 'Drugi buf')}
         extras={cfg.extraKeys.flatMap((k, i) => buffView(extraBuffs[i] ?? null, k, cat, `#${k}`) ?? [])}
         party={party}
-        skills={skillStates(snap.effects.cooldowns, cfg)}
+        skills={skills}
         skillInfo={(skill) => {
           const k = known.get(skill);
           const c = cat?.skills.find((x) => x.skill === skill);

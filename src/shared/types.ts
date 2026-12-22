@@ -358,7 +358,20 @@ export const classOverlaySchema = z.object({
       effects: idList,
     })
     .default({ show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] }),
+  /** Shown only while a boss (or a training dummy) is being fought. */
+  onlyBossFights: z.boolean().default(false),
+  /** Fade in / out and smooth changes; off: everything switches at once. */
+  animations: z.boolean().default(true),
+  /** What the big element shows: the class's main buff, its other one (Hellfire, Dimensional Control) or nothing (summons only). */
+  mainDisplay: z.enum(['main', 'alt', 'summons']).default('main'),
+  /** Only the main element, no skill row (the Brawler's "only Martial Spirit"). */
+  mainOnly: z.boolean().default(false),
+  /** A global shortcut that switches this class's overlay on and off. */
+  hotkey: z.string().refine(isValidAccelerator, 'invalid shortcut').nullable().default(null),
+  /** Which built-in defaults the saved buffs come from (older saves get the current class buffs). */
+  preset: z.number().int().min(0).default(0),
 });
+export type ClassMainDisplay = 'main' | 'alt' | 'summons';
 export type PartyHpLayout = 'list' | 'row' | 'split';
 export type ClassOverlaySettings = z.infer<typeof classOverlaySchema>;
 export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
@@ -388,6 +401,12 @@ export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   extraKeys: [],
   alertSecondMax: false,
   party: { show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] },
+  onlyBossFights: false,
+  animations: true,
+  mainDisplay: 'main',
+  mainOnly: false,
+  hotkey: null,
+  preset: 0,
 };
 export const DEFAULT_POPUPS: PopupSettings = {
   buffStart: true,
@@ -539,6 +558,8 @@ export const settingsSchema = z.object({
   castLog: castLogSchema.default(DEFAULT_CAST_LOG),
   /** Per-class overlays; a class missing here uses DEFAULT_CLASS_OVERLAY. */
   classOverlays: z.partialRecord(z.enum(CLASS_NAMES), classOverlaySchema).default({}),
+  /** All class overlays hide while you are dead and come back once you are up again. */
+  classOverlayHideDead: z.boolean().default(false),
   /** Size of the settings opened from the toolbar (inside the overlay), kept between runs. */
   settingsDialog: z
     .object({ w: z.number().int().min(640).max(8000), h: z.number().int().min(420).max(8000), maximized: z.boolean() })
@@ -623,6 +644,7 @@ export const DEFAULT_SETTINGS: Settings = {
   popups: DEFAULT_POPUPS,
   castLog: DEFAULT_CAST_LOG,
   classOverlays: {},
+  classOverlayHideDead: false,
   controlWindow: { w: 1180, h: 820, maximized: false },
   settingsDialog: { w: 1180, h: 820, maximized: false },
 };
@@ -1103,6 +1125,8 @@ export interface OverlaySnapshot {
   /** Manual override of auto-hide: follow the game window (auto), always show, or always hide. */
   overlayMode: OverlayMode;
   death: DeathSnapshot | null;
+  /** You died and have not acted, loaded or got HP back since. */
+  selfDead: boolean;
   pets: PetsSnapshot;
   update: UpdateSnapshot;
   /** Odyle energy (basic + charged bonus) as last reported by the game; null until seen. */

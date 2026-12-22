@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { CLASS_NAMES, type ClassName, type ClassOverlaySettings as Cfg, type OverlaySnapshot, type PartyHpLayout } from '@shared/types';
-import { CLASS_INFO, classDefaults, classOverlayCfg, ClassOverlayView, findClassEffect, partyView, selfClass, type OverlayView, type PartyMemberView, type SkillState } from './classOverlay';
+import { CLASS_INFO, classDefaults, classOverlayCfg, ClassOverlayView, mainKeyOf, partyView, selfClass, type OverlayView, type PartyMemberView, type SkillState } from './classOverlay';
 import { ClassIcon } from './ClassIcon';
-import { ColorInput, control, Row, Section, Switch } from './Settings';
+import { AcceleratorField, ColorInput, control, Row, Section, Switch } from './Settings';
 import { CatalogPicker, CLASS_LABEL, SAMPLE_PARTY_HP, useCatalog } from './settingsExtras';
 
 /** Settings of the class overlays: one class at a time (class strip, tabs, preview with states). */
 
 type SubTab = 'display' | 'party' | 'look' | 'skills' | 'alerts';
-type PreviewState = 'inactive' | 1 | 2 | 3 | 'max' | 'expiring';
+type PreviewState = ClassInfoState | 'expiring';
+type ClassInfoState = (typeof CLASS_INFO)[ClassName]['states'][number];
 
 const LAYOUTS: { id: PartyHpLayout; label: string }[] = [
   { id: 'list', label: 'Pionowo' },
@@ -41,29 +42,11 @@ function Count({ title, hint, value, options, onChange }: { title: string; hint?
   );
 }
 
-/** One click to the class's default buff from the game data (shown while nothing is picked). */
-function Suggest({ name, onPick }: { name: string; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      className="-mt-1 flex items-center gap-2 self-start rounded-[8px] bg-accent/12 px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-accent/45 transition-colors duration-150 hover:bg-accent/22 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-accent" aria-hidden="true">
-        <path d="M3 8.5 6.5 12 13 4.5" />
-      </svg>
-      <span>
-        Domyślnie: <span className="font-bold text-accent">{name}</span>
-      </span>
-    </button>
-  );
-}
-
 export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
   const mine = selfClass(snap);
   const [cls, setCls] = useState<ClassName>(mine ?? 'gladiator');
   const [sub, setSub] = useState<SubTab>('display');
-  const [state, setState] = useState<PreviewState>(2);
+  const [state, setState] = useState<PreviewState>('active');
   const [zoom, setZoom] = useState(1);
   const cat = useCatalog();
   const cfg = classOverlayCfg(snap, cls);
@@ -72,27 +55,26 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
   const set = (patch: Partial<Cfg>): void => window.overlay.updateSettings({ classOverlays: { ...all, [cls]: { ...cfg, ...patch } } });
   const setParty = (patch: Partial<Cfg['party']>): void => set({ party: { ...cfg.party, ...patch } });
   const shown = snap.settings.panels.classOverlay.visible;
-  const mainSuggest = findClassEffect(cat, cls, info.main);
-  const secondSuggest = findClassEffect(cat, cls, info.second?.name ?? null);
-
-  /** Switching a class on for the first time picks its main and second buff for you. */
-  const enable = (v: boolean): void => {
-    if (v && cfg.mainKey === null && cfg.secondKey === null) set({ enabled: true, mainKey: mainSuggest, secondKey: secondSuggest });
-    else set({ enabled: v });
-  };
+  const enable = (v: boolean): void => set({ enabled: v });
+  const effState: PreviewState = info.states.includes(state as ClassInfoState) || state === 'expiring' ? state : 'active';
 
   // preview: the buffs in the picked state, the skills half on cooldown, a made-up party
+  const counted = info.stackFrom !== null && mainKeyOf(cls, cfg) === info.mainKey;
   const stateStacks = (slots: number): number => {
     const n = Math.max(1, slots);
-    return state === 'inactive' ? 0 : state === 'max' || state === 'expiring' ? n : Math.min(n, state);
+    if (effState === 'inactive') return 0;
+    if (typeof effState === 'number') return Math.min(n, effState);
+    return n;
   };
-  const leftMs = state === 'inactive' ? null : state === 'expiring' ? Math.max(500, cfg.expiringSec * 1000 - 800) : 7000;
+  // counted stacks (Templar) run without the buff; the buff itself is the "active" state
+  const buffOn = effState !== 'inactive' && !(counted && typeof effState === 'number');
+  const leftMs = !buffOn ? null : effState === 'expiring' ? Math.max(500, cfg.expiringSec * 1000 - 800) : 7000;
   const sample = (key: number | null, slots: number, fallback: string): OverlayView | null => {
     if (key === null) return null;
-    const entry = cat?.effects.find((e) => e.key === key) ?? null;
+    const entry = cat?.effects.find((e) => e.key === key) ?? cat?.skills.find((x) => x.skill === key) ?? null;
     return { name: entry?.name ?? fallback, icon: entry?.icon ?? null, leftMs, durationMs: 12_000, stacks: stateStacks(slots) };
   };
-  const main = sample(cfg.mainKey, cfg.stackSlots, 'Główny buf');
+  const main = sample(mainKeyOf(cls, cfg), cfg.stackSlots, info.title);
   const second = sample(cfg.secondKey, cfg.secondSlots, 'Drugi buf');
   const extras = cfg.extraKeys.flatMap((k) => sample(k, 1, `#${k}`) ?? []);
   const party: PartyMemberView[] = cfg.party.show
@@ -110,14 +92,8 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
     const s = cat?.skills.find((x) => x.skill === skill);
     return { name: s?.name ?? null, icon: s?.icon ?? null };
   };
-  const states: { id: PreviewState; label: string }[] = [
-    { id: 'inactive', label: 'Nieaktywny' },
-    { id: 1, label: '1' },
-    { id: 2, label: '2' },
-    { id: 3, label: '3' },
-    { id: 'max', label: 'Pełne' },
-    { id: 'expiring', label: 'Kończy się' },
-  ];
+  const STATE_LABEL: Record<string, string> = { inactive: 'Nieaktywny', active: 'Aktywny', enhanced: 'Wzmocniony', expiring: 'Kończy się' };
+  const states: { id: PreviewState; label: string }[] = [...info.states, 'expiring' as const].map((id) => ({ id, label: STATE_LABEL[String(id)] ?? String(id) }));
   const subtabs: { id: SubTab; label: string }[] = [
     { id: 'display', label: 'Wyświetlanie' },
     { id: 'party', label: info.party === 'effects' ? 'Drużyna i efekty' : 'Drużyna' },
@@ -160,7 +136,9 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
           <div className="flex items-center gap-3 rounded-[10px] bg-panel-head/60 p-3 ring-1 ring-line">
             <ClassIcon className={cls} size={36} />
             <div className="min-w-0 flex-1">
-              <p className="m-0 text-[15px] font-bold text-ink">{CLASS_LABEL[cls]}</p>
+              <p className="m-0 text-[15px] font-bold text-ink">
+                {CLASS_LABEL[cls]} <span className="text-[12px] font-semibold text-ink-dim">Nakładka {info.title}</span>
+              </p>
               <p className="m-0 text-[11.5px] text-ink-dim">{info.about}</p>
             </div>
             <span className="flex flex-col items-end gap-0.5">
@@ -193,7 +171,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
             <button
               type="button"
               className="ml-auto px-2 text-[11.5px] font-semibold text-ink-mute hover:text-ink"
-              onClick={() => set({ ...classDefaults(cls), enabled: cfg.enabled, mainKey: mainSuggest, secondKey: secondSuggest })}
+              onClick={() => set({ ...classDefaults(cls), enabled: cfg.enabled, hotkey: cfg.hotkey })}
             >
               Przywróć domyślne
             </button>
@@ -201,26 +179,77 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
 
           {sub === 'display' && (
             <>
+              {(info.alt || info.summons) && (
+                <Section title="Główny widok">
+                  <div role="radiogroup" aria-label="Główny widok" className="flex flex-wrap gap-1 rounded-[8px] bg-black/30 p-0.5">
+                    {[
+                      { id: 'main' as const, label: info.mainLabel },
+                      ...(info.alt ? [{ id: 'alt' as const, label: info.alt.label }] : []),
+                      ...(info.summons ? [{ id: 'summons' as const, label: 'Tylko przywołańce' }] : []),
+                    ].map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={cfg.mainDisplay === o.id}
+                        onClick={() => set({ mainDisplay: o.id })}
+                        className={`rounded-[6px] px-3 py-1.5 text-[12px] font-semibold transition-colors duration-150 ${cfg.mainDisplay === o.id ? 'bg-row text-ink' : 'text-ink-dim hover:text-ink'}`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+              )}
+              <Section title="Kiedy widać">
+                <Row title="Chowaj nakładki klas po śmierci" hint="Dotyczy wszystkich klas. Po wskrzeszeniu wracają twoje zwykłe zasady.">
+                  <Switch label="Chowaj nakładki klas po śmierci" checked={snap.settings.classOverlayHideDead} onChange={(v) => window.overlay.updateSettings({ classOverlayHideDead: v })} />
+                </Row>
+                <Row title="Tylko w walce" hint="Pojawia się, gdy użyjesz umiejętności albo dostaniesz obrażenia. Chowa się po wybranym czasie bez walki.">
+                  <Switch label="Tylko w walce" checked={cfg.onlyInCombat} onChange={(v) => set({ onlyInCombat: v, onlyBossFights: v ? cfg.onlyBossFights : false })} />
+                </Row>
+                <Row title="Tylko podczas walk z bossem" hint="Widać podczas walki z bossem i przy biciu manekina. Chowa się, gdy walka się skończy.">
+                  <Switch label="Tylko podczas walk z bossem" checked={cfg.onlyBossFights} disabled={!cfg.onlyInCombat} onChange={(v) => set({ onlyBossFights: v })} />
+                </Row>
+                <Row title="Opóźnienie auto-ukrywania" hint="Domyślnie 10 s, od 5 do 30 s.">
+                  <span className="flex items-center gap-2.5">
+                    <input type="range" min={5} max={30} step={1} value={cfg.combatHideSec} aria-label="Opóźnienie auto-ukrywania" onChange={(e) => set({ combatHideSec: Number(e.target.value) })} />
+                    <span className="num w-10 text-right text-[12px] text-ink-dim">{cfg.combatHideSec} s</span>
+                  </span>
+                </Row>
+                <Row title={info.hideLabel} hint={info.hideHint}>
+                  <Switch label={info.hideLabel} checked={cfg.hideInactive} onChange={(v) => set({ hideInactive: v, hideSkillsInactive: v })} />
+                </Row>
+                {cls === 'brawler' && (
+                  <Row title="Pokaż tylko Martial Spirit" hint="Bez umiejętności obok bufa.">
+                    <Switch label="Pokaż tylko Martial Spirit" checked={cfg.mainOnly} onChange={(v) => set({ mainOnly: v })} />
+                  </Row>
+                )}
+                <Row title="Animacje" hint="Płynne pojawianie się i zmiany. Wyłączone: wszystko przełącza się od razu.">
+                  <Switch label="Animacje nakładki" checked={cfg.animations} onChange={(v) => set({ animations: v })} />
+                </Row>
+                <Row title="Skrót włącz / wyłącz" hint={snap.hotkeyConflicts.includes(`class:${cls}`) ? <span className="text-bad">Ten skrót jest zajęty. Wybierz inną kombinację.</span> : `Włącza i wyłącza nakładkę klasy ${CLASS_LABEL[cls]}.`}>
+                  <AcceleratorField label={`Skrót nakładki ${CLASS_LABEL[cls]}`} value={cfg.hotkey} suggestion="Control+Shift+O" onChange={(v) => set({ hotkey: v })} />
+                </Row>
+              </Section>
               <CatalogPicker
                 title={info.party === null ? 'Główny buf' : 'Główny buf (opcjonalnie)'}
-                hint="Duża ikona z nazwą, stackami, czasem i paskiem."
+                hint={`Duża ikona z nazwą, stackami, czasem i paskiem. Domyślnie: ${info.mainLabel || 'brak'}.`}
                 kind="buffs"
                 single
                 selected={cfg.mainKey !== null ? [cfg.mainKey] : []}
                 defaultClass={cls}
                 onChange={(ids) => set({ mainKey: ids[0] ?? null })}
               />
-              {cfg.mainKey === null && mainSuggest !== null && info.main && <Suggest name={info.main} onPick={() => set({ mainKey: mainSuggest })} />}
               <CatalogPicker
                 title="Drugi buf"
-                hint="Mniejszy rząd pod głównym, z własnymi stackami (np. Insignia, Elemental Fusion, Hellfire)."
+                hint="Opcjonalny mniejszy rząd pod głównym, z własnymi stackami."
                 kind="buffs"
                 single
                 selected={cfg.secondKey !== null ? [cfg.secondKey] : []}
                 defaultClass={cls}
                 onChange={(ids) => set({ secondKey: ids[0] ?? null })}
               />
-              {cfg.secondKey === null && secondSuggest !== null && info.second && <Suggest name={info.second.name} onPick={() => set({ secondKey: secondSuggest })} />}
               <CatalogPicker
                 title="Więcej bufów"
                 hint="Każdy w osobnym małym rzędzie pod drugim: ikona, nazwa, stacki (×N) i czas. Kolejność jak na liście."
@@ -230,26 +259,6 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
                 defaultClass={cls}
                 onChange={(ids) => set({ extraKeys: ids.slice(0, 20) })}
               />
-              <Section title="Kiedy widać">
-                <Row title="Tylko w walce" hint="Poza walką nakładka się chowa.">
-                  <Switch label="Tylko w walce" checked={cfg.onlyInCombat} onChange={(v) => set({ onlyInCombat: v })} />
-                </Row>
-                <Row title="Chowaj po walce po" hint="Tyle sekund po ostatniej walce nakładka jeszcze zostaje.">
-                  <select className={`${control} w-20`} aria-label="Chowaj po walce po" disabled={!cfg.onlyInCombat} value={cfg.combatHideSec} onChange={(e) => set({ combatHideSec: Number(e.target.value) })}>
-                    {[5, 8, 10, 15, 20, 30].map((n) => (
-                      <option key={n} value={n}>
-                        {n} s
-                      </option>
-                    ))}
-                  </select>
-                </Row>
-                <Row title="Chowaj, gdy bufy nie są aktywne" hint="Wyłączone: nakładka zostaje przygaszona, żeby było widać, że bufa brakuje. HP drużyny zostaje zawsze.">
-                  <Switch label="Chowaj nieaktywne bufy" checked={cfg.hideInactive} onChange={(v) => set({ hideInactive: v })} />
-                </Row>
-                <Row title="Chowaj umiejętności bez głównego bufa" hint="Rząd umiejętności wraca, gdy główny buf wejdzie.">
-                  <Switch label="Chowaj umiejętności bez głównego bufa" checked={cfg.hideSkillsInactive} onChange={(v) => set({ hideSkillsInactive: v })} />
-                </Row>
-              </Section>
             </>
           )}
 
@@ -398,7 +407,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
           <p className="m-0 flex items-center gap-2 text-[12.5px] font-bold text-ink">
             Podgląd <span className="text-[10.5px] font-semibold text-good">● NA ŻYWO</span>
           </p>
-          <div role="radiogroup" aria-label="Stan w podglądzie" className="grid grid-cols-6 gap-0.5 rounded-[8px] bg-black/30 p-0.5">
+          <div role="radiogroup" aria-label="Stan w podglądzie" className="grid gap-0.5 rounded-[8px] bg-black/30 p-0.5" style={{ gridTemplateColumns: `repeat(${states.length}, minmax(0, 1fr))` }}>
             {states.map((s) => (
               <button
                 key={String(s.id)}
@@ -417,7 +426,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
               <p className="m-0 text-center text-[12px] text-ink-dim">Wybierz bufy, umiejętności albo włącz drużynę.</p>
             ) : (
               <div style={{ zoom }}>
-                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} extras={extras} party={party} skills={skills} skillInfo={skillInfo} />
+                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} extras={extras} party={party} skills={skills} skillInfo={skillInfo} enhanced={effState === 'enhanced'} />
               </div>
             )}
           </div>

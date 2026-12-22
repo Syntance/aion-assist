@@ -919,51 +919,58 @@ function PanelHotkeyRow({ id, snap }: { id: PanelId; snap: OverlaySnapshot }) {
     void _drop;
     window.overlay.updateSettings({ panelHotkeys: accelerator === null ? rest : { ...rest, [id]: accelerator } });
   };
-  const { modifiers, key } = current ? splitAccelerator(current) : { modifiers: [] as string[], key: 'A' };
-  const save = (nextModifiers: string[], nextKey: string) => {
-    const accelerator = buildAccelerator(nextModifiers, nextKey);
-    if (isValidAccelerator(accelerator)) set(accelerator);
-  };
   return (
     <Row
       title={title}
       hint={conflict ? <span className="text-bad">Ten skrót jest zajęty przez inny program albo powtarza się z innym skrótem. Wybierz inną kombinację.</span> : 'Przypina albo odpina tylko to okno (przypięte nie chowa się przy kursorze).'}
     >
-      {current === null ? (
-        <button type="button" className={button} onClick={() => set(PANEL_KEY_SUGGESTION[id])}>
-          Przypisz skrót
-        </button>
-      ) : (
-        <span className="flex items-center gap-2">
-          <span className="flex gap-1" role="group" aria-label={`Modyfikatory: ${title}`}>
-            {MODIFIERS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={modifiers.includes(m)}
-                onClick={() => save(modifiers.includes(m) ? modifiers.filter((x) => x !== m) : [...modifiers, m], key)}
-                className={`num rounded-[5px] px-2 py-1 text-[11px] font-semibold ring-1 transition-[background-color,color] duration-150 ${
-                  modifiers.includes(m) ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-panel-head text-ink-dim ring-line hover:text-ink'
-                }`}
-              >
-                {MODIFIER_LABEL[m]}
-              </button>
-            ))}
-          </span>
-          <span className="text-ink-mute">+</span>
-          <select className={`${control} w-[68px]`} aria-label={`Klawisz: ${title}`} value={key} onChange={(e) => save(modifiers, e.target.value)}>
-            {HOTKEY_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-          <button type="button" className={button} onClick={() => set(null)}>
-            Usuń
-          </button>
-        </span>
-      )}
+      <AcceleratorField label={title} value={current} suggestion={PANEL_KEY_SUGGESTION[id]} onChange={set} />
     </Row>
+  );
+}
+
+/** A shortcut that is unassigned until you pick it: modifier toggles, a key and Remove. */
+export function AcceleratorField({ label, value, suggestion, onChange }: { label: string; value: string | null; suggestion: string; onChange: (accelerator: string | null) => void }) {
+  const { modifiers, key } = value ? splitAccelerator(value) : { modifiers: [] as string[], key: 'A' };
+  const save = (nextModifiers: string[], nextKey: string) => {
+    const accelerator = buildAccelerator(nextModifiers, nextKey);
+    if (isValidAccelerator(accelerator)) onChange(accelerator);
+  };
+  if (value === null)
+    return (
+      <button type="button" className={button} onClick={() => onChange(suggestion)}>
+        Przypisz skrót
+      </button>
+    );
+  return (
+    <span className="flex items-center gap-2">
+      <span className="flex gap-1" role="group" aria-label={`Modyfikatory: ${label}`}>
+        {MODIFIERS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={modifiers.includes(m)}
+            onClick={() => save(modifiers.includes(m) ? modifiers.filter((x) => x !== m) : [...modifiers, m], key)}
+            className={`num rounded-[5px] px-2 py-1 text-[11px] font-semibold ring-1 transition-[background-color,color] duration-150 ${
+              modifiers.includes(m) ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-panel-head text-ink-dim ring-line hover:text-ink'
+            }`}
+          >
+            {MODIFIER_LABEL[m]}
+          </button>
+        ))}
+      </span>
+      <span className="text-ink-mute">+</span>
+      <select className={`${control} w-[68px]`} aria-label={`Klawisz: ${label}`} value={key} onChange={(e) => save(modifiers, e.target.value)}>
+        {HOTKEY_KEYS.map((k) => (
+          <option key={k} value={k}>
+            {k}
+          </option>
+        ))}
+      </select>
+      <button type="button" className={button} onClick={() => onChange(null)}>
+        Usuń
+      </button>
+    </span>
   );
 }
 

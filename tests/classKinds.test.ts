@@ -6,10 +6,12 @@ describe('class overlays per class', () => {
   it('starts each class with its own main display', () => {
     expect(classDefaults('cleric').party.show).toBe(true);
     expect(classDefaults('chanter').party.show).toBe(true);
-    expect(classDefaults('assassin')).toMatchObject({ stackSlots: 3, secondSlots: 5 });
-    expect(classDefaults('sorcerer').segmentColors).toHaveLength(3);
+    expect(classDefaults('assassin')).toMatchObject({ mainKey: 130000021, stackSlots: 3, secondKey: null });
+    expect(classDefaults('gladiator')).toMatchObject({ mainKey: 111000071, stackSlots: 2, expiringSec: 1, enabled: false });
+    expect(classDefaults('sorcerer')).toMatchObject({ mainKey: 151100301, stackSlots: 1, mainDisplay: 'main' });
+    expect(classDefaults('brawler')).toMatchObject({ mainKey: 190900001, skills: [19160000, 19200000] });
     expect(classDefaults('templar').party.show).toBe(false);
-    expect(CLASS_INFO.brawler.note).not.toBeNull();
+    expect(CLASS_INFO.spiritmaster.alt?.key).toBe(16330000);
   });
 
   it('reads settings saved before the new options', () => {

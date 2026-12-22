@@ -544,7 +544,7 @@ export class Engine {
   /** Respawned (a loading screen, or you act / have HP again): the "who killed me" pop-up has done its job. */
   private checkRespawn(ev: GameEvent, now: number): void {
     const d = this.lastDeath;
-    if (!d || this.deathDismissed || this.deathRespawned || now - d.at < 2_000) return;
+    if (!d || this.deathRespawned || now - d.at < 2_000) return;
     const alive =
       ev.t === 'zone' ||
       ev.t === 'mapLoad' ||
@@ -553,6 +553,11 @@ export class Engine {
       (ev.t === 'damage' && ev.actor === this.selfId) ||
       (ev.t === 'hp' && ev.id === this.selfId && ev.cur !== null && ev.cur > 0);
     if (alive) this.deathRespawned = true;
+  }
+
+  /** You died and are not back in action yet. */
+  selfDead(): boolean {
+    return this.lastDeath !== null && !this.deathRespawned;
   }
 
   dismissDeath(): void {

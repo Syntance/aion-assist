@@ -12,6 +12,7 @@ import {
   kdaActionSchema,
   nameKindSchema,
   overlayModeSchema,
+  DEFAULT_CLASS_OVERLAY,
   panelPatchSchema,
   settingsPatchSchema,
   type CaptureStatus,
@@ -22,6 +23,7 @@ import {
   type BuffView,
   type EffectsSnapshot,
   type PanelId,
+  type ClassName,
   type PlayerDetail,
 } from '@shared/types';
 import { PetBook, petForMonster } from '@core/pets/petBook';
@@ -339,6 +341,7 @@ function main(): void {
       altMode,
       overlayMode,
       death: settings().deathPopup ? engine.deathSnapshot(now, settings().deathPopupClose === 'respawn') : null,
+      selfDead: engine.selfDead(),
       pets: pets.snapshot(now, settings().petsMode),
       update: updater.snapshot,
       odyle: engine.odyleSnapshot(),
@@ -609,7 +612,8 @@ function main(): void {
   function registerHotkeys(): void {
     const { pin, edit, hideAll } = settings().hotkeys;
     const panelKeys = Object.entries(settings().panelHotkeys).filter((e): e is [PanelId, string] => typeof e[1] === 'string');
-    const wanted = `${pin}|${edit}|${hideAll}|${panelKeys.map(([id, key]) => `${id}=${key}`).join(',')}`;
+    const classKeys = Object.entries(settings().classOverlays).flatMap(([cls, cfg]) => (cfg?.hotkey ? [[cls as ClassName, cfg.hotkey] as const] : []));
+    const wanted = `${pin}|${edit}|${hideAll}|${panelKeys.map(([id, key]) => `${id}=${key}`).join(',')}|${classKeys.map(([cls, key]) => `${cls}=${key}`).join(',')}`;
     if (wanted === registeredHotkeys) return;
     registeredHotkeys = wanted;
     for (const accelerator of activeHotkeys) globalShortcut.unregister(accelerator);
@@ -626,6 +630,15 @@ function main(): void {
       bind(`panel:${id}`, accelerator, () => {
         const layout = settings().panels[id];
         layout.pinned = !layout.pinned; // pins / unpins just this window
+        store.saveSoon();
+        push();
+      });
+    }
+    for (const [cls, accelerator] of classKeys) {
+      bind(`class:${cls}`, accelerator, () => {
+        const all = settings().classOverlays;
+        const cfg = all[cls] ?? { ...DEFAULT_CLASS_OVERLAY };
+        all[cls] = { ...cfg, enabled: !cfg.enabled }; // switches this class's overlay on / off
         store.saveSoon();
         push();
       });
