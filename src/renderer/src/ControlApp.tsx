@@ -56,6 +56,13 @@ export function ControlApp() {
         </div>
         <button
           type="button"
+          onClick={() => window.daevanion.open()}
+          className="rounded-[6px] bg-row px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-line hover:bg-line"
+        >
+          Optymalizator Daevanion
+        </button>
+        <button
+          type="button"
           onClick={() => window.overlay.quitApp()}
           className="rounded-[6px] bg-row px-3 py-1.5 text-[12px] font-semibold text-bad ring-1 ring-line hover:bg-line"
         >

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CLASS_OVERLAY, type BuffView, type CooldownView } from '../src/shared/types';
-import { classDefaults, classOverlayCfg, isEnhanced, mainBuff, mainKeyOf, skillStates } from '../src/renderer/src/components/classOverlay';
+import { classDefaults, classOverlayCfg, cleanseTargets, isEnhanced, mainBuff, mainKeyOf, skillStates } from '../src/renderer/src/components/classOverlay';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
 
 const buff = (id: number, key: number, stacks: number): BuffView => ({
@@ -17,6 +17,30 @@ const buff = (id: number, key: number, stacks: number): BuffView => ({
 });
 
 describe('class overlay', () => {
+  it('lists who has a debuff the Cleric can cleanse, you first', () => {
+    const poison = { ...buff(100000031, 100000031, 1), name: 'Poison', kind: 'debuff' as const };
+    const other = { ...buff(55, 55, 1), kind: 'debuff' as const };
+    const effects = {
+      self: [poison],
+      party: [
+        { name: 'Ann', className: null, buffs: [other] },
+        { name: 'Bo', className: null, buffs: [poison, other] },
+      ],
+      partyHp: [],
+      casts: [],
+      target: [],
+      cooldowns: [],
+      known: [],
+    };
+    const out = cleanseTargets({ effects, self: null }, null);
+    expect(out.map((t) => [t.name, t.debuffs.map((d) => d.name)])).toEqual([
+      ['Ty', ['Poison']],
+      ['Bo', ['Poison']],
+    ]);
+    expect(classDefaults('cleric').party.cleanse).toBe(true);
+    expect(classDefaults('chanter').party.cleanse).toBe(false);
+  });
+
   it('counts the Templar preparation copies, with or without Power of Judgment', () => {
     const cfg = classDefaults('templar');
     const prep = { ...buff(122400501, 122400501, 1), skill: 12240000 };

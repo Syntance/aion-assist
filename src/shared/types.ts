@@ -356,8 +356,10 @@ export const classOverlaySchema = z.object({
       lowPct: z.number().int().min(1).max(100),
       emptyColor: hexColor.nullable(),
       effects: idList,
+      /** A side list of who has a debuff you can cleanse (Cleric). */
+      cleanse: z.boolean().default(false),
     })
-    .default({ show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] }),
+    .default({ show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [], cleanse: false }),
   /** Shown only while a boss (or a training dummy) is being fought. */
   onlyBossFights: z.boolean().default(false),
   /** Fade in / out and smooth changes; off: everything switches at once. */
@@ -400,7 +402,7 @@ export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
   secondSlots: 0,
   extraKeys: [],
   alertSecondMax: false,
-  party: { show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [] },
+  party: { show: false, layout: 'list', width: 200, lowPulse: false, lowPct: 30, emptyColor: null, effects: [], cleanse: false },
   onlyBossFights: false,
   animations: true,
   mainDisplay: 'main',

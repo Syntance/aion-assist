@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CLASS_NAMES, type ClassName, type ClassOverlaySettings as Cfg, type OverlaySnapshot, type PartyHpLayout } from '@shared/types';
-import { CLASS_INFO, classDefaults, classOverlayCfg, ClassOverlayView, mainKeyOf, partyView, selfClass, type OverlayView, type PartyMemberView, type SkillState } from './classOverlay';
+import { CLASS_INFO, classDefaults, classOverlayCfg, ClassOverlayView, cleanseTargets, mainKeyOf, partyView, selfClass, type CleanseTarget, type OverlayView, type PartyMemberView, type SkillState } from './classOverlay';
 import { ClassIcon } from './ClassIcon';
 import { AcceleratorField, ColorInput, control, Row, Section, Switch } from './Settings';
 import { CatalogPicker, CLASS_LABEL, SAMPLE_PARTY_HP, useCatalog } from './settingsExtras';
@@ -84,6 +84,10 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
         return { ...m, effects: [{ key: cfg.party.effects[0] ?? 0, name: e?.name ?? 'Efekt', icon: e?.icon ?? null, leftMs: 9000 }] };
       })
     : [];
+  // live list when someone has a cleansable debuff, otherwise a made-up one
+  const liveCleanse = cleanseTargets(snap, cat);
+  const cleanse: CleanseTarget[] =
+    liveCleanse.length > 0 ? liveCleanse : [{ name: SAMPLE_PARTY_HP[0]?.name ?? 'Kaamq', className: SAMPLE_PARTY_HP[0]?.className ?? null, debuffs: [{ id: 100000031, name: 'Trucizna', icon: null, leftMs: 7000 }] }];
   const skills: SkillState[] = cfg.skills.map((skill, i) => ({
     skill,
     cd: i % 2 === 0 ? { skill, name: null, icon: null, leftMs: 4200 + i * 1500, totalMs: 12_000 } : null,
@@ -290,6 +294,9 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
                     ))}
                   </select>
                 </Row>
+                <Row title="Lista do oczyszczenia" hint="Obok drużyny: kto ma debuff, który możesz zdjąć (trucizny, krwawienia i inne), z nazwą i czasem. Pusta lista się chowa.">
+                  <Switch label="Lista do oczyszczenia" checked={cfg.party.cleanse} onChange={(v) => setParty({ cleanse: v })} />
+                </Row>
                 <Row title="Kolor pustego paska">
                   <span className="flex items-center gap-2">
                     <ColorInput label="Kolor pustego paska HP" value={cfg.party.emptyColor ?? '#2a3340'} onChange={(hex) => setParty({ emptyColor: hex })} />
@@ -426,7 +433,7 @@ export function ClassOverlaySettings({ snap }: { snap: OverlaySnapshot }) {
               <p className="m-0 text-center text-[12px] text-ink-dim">Wybierz bufy, umiejętności albo włącz drużynę.</p>
             ) : (
               <div style={{ zoom }}>
-                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} extras={extras} party={party} skills={skills} skillInfo={skillInfo} enhanced={effState === 'enhanced'} />
+                <ClassOverlayView cls={cls} cfg={cfg} main={main} second={second} extras={extras} party={party} skills={skills} skillInfo={skillInfo} enhanced={effState === 'enhanced'} cleanse={cleanse} />
               </div>
             )}
           </div>

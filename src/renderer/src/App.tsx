@@ -18,6 +18,7 @@ import { CdPopupsFloater, useCdPopups } from './components/cdPopups';
 import { ClassOverlayFloater } from './components/classOverlay';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
+import { DaevanionGuideOverlay } from './daevanion/GuideOverlay';
 
 /** The toolbar (and the windows that hang off it) shows while the game is in front, in edit mode, pinned, or forced on; a forced "hide" wins. */
 function isToolbarShown(snap: OverlaySnapshot): boolean {
@@ -119,7 +120,7 @@ export function App() {
     const toolbarShown = isToolbarShown(snap);
     const barShown = isBarShown(snap);
     const rects = [...document.querySelectorAll<HTMLElement>('[data-hit]')]
-      .filter((el) => el.dataset.hit === 'toolbar' ? barShown : (el.dataset.hit === 'history' || el.dataset.hit === 'players' || el.dataset.hit === 'detail' || el.dataset.hit === 'settings' || el.dataset.hit === 'death' || el.dataset.hit === 'pets' || el.dataset.hit === 'petmap' || el.dataset.hit === 'update' || el.dataset.hit === 'panel-pinned' ? toolbarShown : snap.visible))
+      .filter((el) => el.dataset.hit === 'toolbar' ? barShown : (el.dataset.hit === 'history' || el.dataset.hit === 'players' || el.dataset.hit === 'detail' || el.dataset.hit === 'settings' || el.dataset.hit === 'death' || el.dataset.hit === 'pets' || el.dataset.hit === 'petmap' || el.dataset.hit === 'update' || el.dataset.hit === 'panel-pinned' || el.dataset.hit === 'daevanion' ? toolbarShown : snap.visible))
       .map((el) => el.getBoundingClientRect())
       .map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }));
     const key = JSON.stringify(rects);
@@ -168,6 +169,7 @@ export function App() {
       {/* Windows opened by the user stay until closed: they do not follow the cursor auto-hide */}
       <div className="absolute inset-0 pointer-events-none" style={{ opacity: toolbarShown ? 1 : 0 }}>
         <div className="pointer-events-auto contents">
+          <DaevanionGuideOverlay />
           {snap.death && <DeathPopup death={snap.death} />}
           <UpdateBanner update={snap.update} variant="popup" anchor={snap.settings.toolbar} />
           {petsOpen && (

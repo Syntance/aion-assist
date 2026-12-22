@@ -7,6 +7,8 @@ import { DemoSource, demoLookup } from '@core/demo';
 import { buildDetail, Engine, isWorldNpc } from '@core/engine/engine';
 import type { CaptureToMain, MainToCapture } from '@shared/captureMessages';
 import { IPC } from '@shared/ipc';
+import { DAEVANION_IPC } from '@shared/daevanion/ipc';
+import { adjustGuide, guideAdjustSchema, guideSchema, type DaevanionGuide, type GuideView } from '@shared/daevanion/guide';
 import {
   hitRectsSchema,
   kdaActionSchema,
@@ -330,6 +332,72 @@ function main(): void {
     controlWin.focus();
   };
 
+  // --- Daevanion optimizer (its own ordinary window) and its in-game guide ------------
+  let daevWin: BrowserWindow | null = null;
+  let daevGuide: DaevanionGuide | null = null;
+  /** The game window's rectangle (screen pixels), last seen while the game was in front. */
+  let gameRect: { left: number; top: number; right: number; bottom: number } | null = null;
+  const openDaevanion = (): void => {
+    if (daevWin && !daevWin.isDestroyed()) {
+      if (daevWin.isMinimized()) daevWin.restore();
+      daevWin.show();
+      daevWin.focus();
+      return;
+    }
+    const area = screen.getPrimaryDisplay().workAreaSize;
+    daevWin = new BrowserWindow({
+      width: Math.min(1320, area.width),
+      height: Math.min(860, area.height),
+      minWidth: 980,
+      minHeight: 640,
+      title: 'Optymalizator Daevanion',
+      backgroundColor: '#141d27',
+      autoHideMenuBar: true,
+      show: false,
+      webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    daevWin.removeMenu();
+    daevWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    daevWin.webContents.on('will-navigate', (e) => e.preventDefault());
+    daevWin.once('ready-to-show', () => daevWin?.show());
+    daevWin.on('closed', () => {
+      daevWin = null;
+    });
+    if (!app.isPackaged && devUrl) void daevWin.loadURL(`${devUrl}?daevanion=1`);
+    else void daevWin.loadFile(join(__dirname, '../renderer/index.html'), { query: { daevanion: '1' } });
+  };
+  const guideView = (): GuideView => {
+    if (!daevGuide || !win || win.isDestroyed()) return { guide: daevGuide, area: null };
+    const b = win.getBounds();
+    // until the game was seen in front, the guide assumes it fills the overlay's monitor
+    if (!gameRect) return { guide: daevGuide, area: { x: 0, y: 0, w: b.width, h: b.height } };
+    const dip = screen.screenToDipRect(null, { x: gameRect.left, y: gameRect.top, width: gameRect.right - gameRect.left, height: gameRect.bottom - gameRect.top });
+    return { guide: daevGuide, area: { x: dip.x - b.x, y: dip.y - b.y, w: dip.width, h: dip.height } };
+  };
+  const pushGuide = (): void => {
+    const view = guideView();
+    for (const w of [win, daevWin]) if (w && !w.isDestroyed()) w.webContents.send(DAEVANION_IPC.guide, view);
+  };
+  ipcMain.on(DAEVANION_IPC.open, () => openDaevanion());
+  ipcMain.handle(DAEVANION_IPC.current, () => guideView());
+  ipcMain.handle(DAEVANION_IPC.context, () => ({ cls: engine.selfSnapshot()?.className ?? null }));
+  ipcMain.on(DAEVANION_IPC.setGuide, (_e, raw: unknown) => {
+    if (raw === null) daevGuide = null;
+    else {
+      const parsed = guideSchema.safeParse(raw);
+      if (!parsed.success) return;
+      daevGuide = parsed.data;
+    }
+    pushGuide();
+  });
+  ipcMain.on(DAEVANION_IPC.adjust, (_e, raw: unknown) => {
+    if (!daevGuide) return;
+    const parsed = guideAdjustSchema.safeParse(raw);
+    if (!parsed.success) return;
+    daevGuide = adjustGuide(daevGuide, parsed.data);
+    pushGuide();
+  });
+
   // --- snapshot -------------------------------------------------------------------
 
   function snapshot(): OverlaySnapshot {
@@ -385,7 +453,14 @@ function main(): void {
     const fg = getForegroundWindow();
     const focused = textInput || windowsOpen || (fg !== null && fg.title.toLowerCase().includes(settings().gameTitle.toLowerCase()));
     const overlayHasFocus = textInput || windowsOpen;
-    if (fg && !overlayHasFocus && fg.title.toLowerCase().includes(settings().gameTitle.toLowerCase())) gameHwnd = fg.hwnd;
+    if (fg && !overlayHasFocus && fg.title.toLowerCase().includes(settings().gameTitle.toLowerCase())) {
+      gameHwnd = fg.hwnd;
+      const r = fg.rect;
+      if (r && (!gameRect || r.left !== gameRect.left || r.top !== gameRect.top || r.right !== gameRect.right || r.bottom !== gameRect.bottom)) {
+        gameRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        if (daevGuide) pushGuide();
+      }
+    }
     if (focused && !overlayHasFocus && fg?.rect && !editMode && !pinned) followGameWindow(fg.rect);
     if (focused && !overlayHasFocus && fg?.pid != null) fpsMeter.setPid(fg.pid);
     let next = editMode || pinned;

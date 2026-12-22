@@ -247,6 +247,9 @@ export function Toolbar({
       <ToolButton label={historyOpen ? 'Zamknij historię dungeonów' : 'Historia dungeonów i bossów'} active={historyOpen} onClick={onHistory}>
         <Icon d={ICON_HISTORY} />
       </ToolButton>
+      <ToolButton label="Optymalizator Daevanion (osobne okno)" tip="Daevanion" onClick={() => window.daevanion.open()}>
+        <Icon d="M3 3h3v3H3zM10 3h3v3h-3zM3 10h3v3H3zM10 10h3v3h-3zM6 4.5h4M4.5 6v4M11.5 6v4M6 11.5h4" />
+      </ToolButton>
       <ToolButton label={settingsOpen ? 'Zamknij ustawienia' : 'Ustawienia aplikacji'} active={settingsOpen} onClick={onSettings}>
         <Icon d={ICON_SETTINGS} />
       </ToolButton>

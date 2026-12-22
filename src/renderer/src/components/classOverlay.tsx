@@ -110,7 +110,7 @@ export function classDefaults(cls: ClassName): ClassOverlaySettings {
     skills: info.skills,
     expiringSec: info.expiringSec,
     segmentColors: info.stages,
-    party: { ...DEFAULT_CLASS_OVERLAY.party, show: info.party !== null },
+    party: { ...DEFAULT_CLASS_OVERLAY.party, show: info.party !== null, cleanse: cls === 'cleric' },
     preset: CLASS_PRESET,
   };
 }
@@ -178,6 +178,37 @@ const STAND_IN: BuffView = { id: 0, key: 0, skill: null, name: null, icon: null,
 
 /** The enhanced form of the main buff is on (Spirit's Descent). */
 export const isEnhanced = (buff: BuffView | null, cls: ClassName | null): boolean => buff !== null && cls !== null && CLASS_INFO[cls].mainAlso.includes(buff.id);
+
+/** Debuffs a Cleric can cleanse from the party (effect ids from the game data, both regions). */
+export const CLEANSABLE: ReadonlySet<number> = new Set([
+  12000001, 15056201, 100000031, 100000042, 100000061, 100000111, 100000121, 100000131, 100000202, 100000301, 100000302, 100000312, 100000701, 100000901, 137300071, 140500001,
+  140500002, 140500201, 150900001, 152800031, 152800431, 153400001,
+]);
+
+export interface CleanseTarget {
+  name: string;
+  className: ClassName | null;
+  debuffs: { id: number; name: string; icon: string | null; leftMs: number | null }[];
+}
+
+/** Who has a debuff you can cleanse now, with those debuffs (you first, then the party). */
+export function cleanseTargets(snap: Pick<OverlaySnapshot, 'effects' | 'self'>, cat: GameCatalog | null): CleanseTarget[] {
+  const pick = (buffs: BuffView[]): CleanseTarget['debuffs'] =>
+    buffs
+      .filter((b) => CLEANSABLE.has(b.id) || CLEANSABLE.has(b.key))
+      .map((b) => {
+        const entry = cat?.effects.find((e) => e.key === b.key || e.key === b.id);
+        return { id: b.id, name: b.name ?? entry?.name ?? `#${b.id}`, icon: b.icon ?? entry?.icon ?? null, leftMs: b.leftMs };
+      });
+  const out: CleanseTarget[] = [];
+  const own = pick(snap.effects.self);
+  if (own.length > 0) out.push({ name: snap.self?.name ?? 'Ty', className: snap.self?.className ?? null, debuffs: own });
+  for (const m of snap.effects.party) {
+    const d = pick(m.buffs);
+    if (d.length > 0) out.push({ name: m.name, className: m.className, debuffs: d });
+  }
+  return out;
+}
 
 export interface SkillState {
   skill: number;
@@ -332,8 +363,93 @@ function PartyList({ cfg, members }: { cfg: ClassOverlaySettings; members: Party
   );
 }
 
+/** Who has a debuff you can cleanse, beside the party (Cleric). */
+function CleansePanel({ cfg, targets }: { cfg: ClassOverlaySettings; targets: CleanseTarget[] }) {
+  const count = targets.reduce((n, t) => n + t.debuffs.length, 0);
+  return (
+    <section aria-label="Do oczyszczenia" className="flex w-[150px] flex-col gap-1 rounded-[7px] bg-black/40 px-2 py-1.5">
+      <span className="flex items-center gap-1 text-[11px] font-bold text-good">
+        <span aria-hidden="true">+</span>
+        <span className="on-game flex-1">Do oczyszczenia</span>
+        <span className="on-game num text-ink">{count}</span>
+      </span>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {targets.map((t) => (
+          <li key={t.name} className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-1">
+              <ClassIcon className={t.className} size={12} />
+              <span className="on-game min-w-0 truncate text-[11px] font-bold text-ink">{t.name}</span>
+            </span>
+            {t.debuffs.map((d) => (
+              <span key={d.id} className="flex items-center gap-1 pl-3">
+                <span className="on-game-icon block shrink-0 overflow-hidden rounded-[3px]" style={{ width: 14, height: 14 }}>
+                  <GameIcon icon={d.icon} name={d.name} id={d.id} size={14} />
+                </span>
+                <span className="on-game min-w-0 flex-1 truncate text-[10.5px] font-semibold text-bad">{d.name}</span>
+                {d.leftMs !== null && <span className="on-game num text-[10.5px] font-bold text-ink">{secs(d.leftMs, cfg.tenths)}s</span>}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One of the Brawler's two main skills beside Martial Spirit: name, icon and the seconds left. */
+function SideSkill({ s, info, size }: { s: SkillState; info: { name: string | null; icon: string | null }; size: number }) {
+  const name = s.cd?.name ?? info.name ?? `#${s.skill}`;
+  const left = s.cd?.leftMs ?? null;
+  const frac = s.cd && s.cd.totalMs > 0 ? Math.min(1, s.cd.leftMs / s.cd.totalMs) : 0;
+  return (
+    <span className="flex flex-col items-center gap-1" style={{ width: Math.max(size + 24, 104) }}>
+      <span className="on-game w-full truncate text-center text-[11px] font-bold text-ink">{name}</span>
+      <span className={`on-game-icon relative block overflow-hidden rounded-[6px] ${left === null ? 'outline outline-2 outline-good' : ''}`} style={{ width: size, height: size }}>
+        <GameIcon icon={s.cd?.icon ?? info.icon} name={name} id={s.skill} size={size} />
+        {frac > 0 && <span className="absolute inset-0" style={{ background: `conic-gradient(rgb(0 0 0 / 0.6) ${frac * 360}deg, transparent 0)` }} aria-hidden="true" />}
+      </span>
+      <span className="on-game num text-[20px] leading-none font-extrabold text-ink">{left === null ? '' : `${Math.ceil(left / 1000)}s`}</span>
+    </span>
+  );
+}
+
+/** Martial Spirit in a ring gauge, its two main skills either side. */
+function BrawlerMain({ cfg, main, accent, left, right, skillInfo, fade }: {
+  cfg: ClassOverlaySettings;
+  main: OverlayView;
+  accent: string;
+  left: SkillState | null;
+  right: SkillState | null;
+  skillInfo: (skill: number) => { name: string | null; icon: string | null };
+  fade: string;
+}) {
+  const active = main.leftMs !== null;
+  const frac = active && main.durationMs ? Math.min(1, (main.leftMs ?? 0) / main.durationMs) : 0;
+  const size = cfg.size;
+  return (
+    <div className="flex items-start gap-2">
+      {left && <SideSkill s={left} info={skillInfo(left.skill)} size={Math.round(size * 0.8)} />}
+      <span className={`flex flex-col items-center gap-1 ${fade} ${active ? '' : 'opacity-45'}`}>
+        <span className="on-game text-[11px] font-bold" style={{ color: accent }}>
+          {cfg.showName ? main.name : ''}
+          {active ? ' · aktywny' : ''}
+        </span>
+        <span className="relative grid place-items-center rounded-full" style={{ width: size + 8, height: size + 8, background: `conic-gradient(${accent} ${frac * 360}deg, oklch(0.3 0.02 250 / 0.8) 0)` }}>
+          <span className="on-game-icon block overflow-hidden rounded-full" style={{ width: size, height: size }}>
+            <GameIcon icon={main.icon} name={main.name} id={cfg.mainKey ?? 0} size={size} />
+          </span>
+        </span>
+        <span className="on-game num text-[16px] leading-none font-extrabold" style={{ color: accent }}>
+          {active && main.leftMs !== null ? timeText(main.leftMs, cfg.tenths) : ''}
+        </span>
+      </span>
+      {right && <SideSkill s={right} info={skillInfo(right.skill)} size={Math.round(size * 0.8)} />}
+    </div>
+  );
+}
+
 /** Just the drawing, shared by the overlay on the game and the preview in the settings. */
-export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], party = [], skills, skillInfo, enhanced = false }: {
+export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], party = [], skills, skillInfo, enhanced = false, cleanse = [] }: {
   cls: ClassName;
   cfg: ClassOverlaySettings;
   main: OverlayView | null;
@@ -345,7 +461,11 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
   skillInfo: (skill: number) => { name: string | null; icon: string | null };
   /** The enhanced form of the main buff is on (Spirit's Descent). */
   enhanced?: boolean;
+  /** Who has a cleansable debuff (shown beside the party when the class asks for it). */
+  cleanse?: CleanseTarget[];
 }) {
+  const brawler = cls === 'brawler' && main !== null;
+  const rowSkills = brawler ? skills.slice(2) : skills;
   const fade = cfg.animations ? 'transition-opacity duration-200' : '';
   const accent = cfg.color ?? CLASS_VAR(cls);
   const active = main !== null && main.leftMs !== null;
@@ -355,12 +475,25 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
   const size = cfg.size;
   const showParty = cfg.party.show && party.length > 0;
   const split = showParty && cfg.party.layout === 'split';
-  const showSkills = skills.length > 0 && !cfg.mainOnly && !(cfg.hideSkillsInactive && main !== null && !active);
+  const showSkills = rowSkills.length > 0 && !cfg.mainOnly && !(cfg.hideSkillsInactive && main !== null && !active);
   const stacksOn = active || (main !== null && main.stacks > 0);
+  const showCleanse = cfg.party.cleanse && cleanse.length > 0;
   return (
-    <div className="flex flex-col gap-2 p-1.5">
+    <div className="flex items-start gap-2 p-1.5">
+    <div className="flex flex-col gap-2">
       {showParty && <PartyList cfg={cfg} members={split ? party.slice(0, 3) : party} />}
-      {main && (
+      {brawler && main && (
+        <BrawlerMain
+          cfg={cfg}
+          main={main}
+          accent={accent}
+          left={cfg.mainOnly ? null : (skills[0] ?? null)}
+          right={cfg.mainOnly ? null : (skills[1] ?? null)}
+          skillInfo={skillInfo}
+          fade={fade}
+        />
+      )}
+      {main && !brawler && (
         <div className={`flex items-center gap-3 ${fade} ${stacksOn ? '' : 'opacity-45'}`}>
           <span
             className="on-game-icon relative block shrink-0 overflow-hidden rounded-[8px]"
@@ -401,7 +534,7 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
       ))}
       {showSkills && (
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-          {skills.map(({ skill, cd }) => {
+          {rowSkills.map(({ skill, cd }) => {
             const info = skillInfo(skill);
             return (
               <IconTile
@@ -424,6 +557,8 @@ export function ClassOverlayView({ cls, cfg, main, second = null, extras = [], p
         </ul>
       )}
       {split && <PartyList cfg={cfg} members={party.slice(3)} />}
+    </div>
+    {showCleanse && <CleansePanel cfg={cfg} targets={cleanse} />}
     </div>
   );
 }
@@ -499,7 +634,7 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
   // "hide when not active" never hides a party display that has members to show
   const skills = skillStates(snap.effects.cooldowns, cfg);
   // the Brawler's overlay also stays while one of its main skills is on cooldown
-  const mainSkillsBusy = cls === 'brawler' && skills.some((s) => s.cd !== null);
+  const mainSkillsBusy = cls === 'brawler' && skills.slice(0, 2).some((s) => s.cd !== null);
   const nothingOn = buff === null && buff2 === null && extraBuffs.every((b) => b === null) && (key !== null || cfg.secondKey !== null || cfg.extraKeys.length > 0) && party.length === 0 && !mainSkillsBusy;
   const hidden =
     (cfg.onlyInCombat && !inCombat) || (cfg.onlyBossFights && !bossFight) || (snap.settings.classOverlayHideDead && snap.selfDead) || (cfg.hideInactive && nothingOn);
@@ -512,6 +647,7 @@ export function ClassOverlayFloater({ snap }: { snap: OverlaySnapshot }) {
         cfg={cfg}
         main={buffView(buff, key, cat, info?.title ?? 'Główny buf')}
         enhanced={isEnhanced(buff, cls)}
+        cleanse={cfg.party.cleanse ? cleanseTargets(snap, cat) : []}
         second={buffView(buff2, cfg.secondKey, cat, 'Drugi buf')}
         extras={cfg.extraKeys.flatMap((k, i) => buffView(extraBuffs[i] ?? null, k, cat, `#${k}`) ?? [])}
         party={party}
