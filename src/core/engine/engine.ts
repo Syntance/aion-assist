@@ -371,6 +371,10 @@ export const isWorldNpc = (code: number): boolean => code >= 2_100_000 && code <
  * this is only a safety net for a boss that vanished without a death record (reset, left the zone).
  */
 const BOSS_HOLD_MS = 15 * 60_000;
+/** How far back the HP loss of a monster is measured for the time to kill. */
+const HP_RATE_WINDOW_MS = 30_000;
+/** Seconds to kill at a damage rate (null without HP or damage). */
+const ttk = (cur: number | null, perSec: number): number | null => (cur !== null && cur > 0 && perSec > 0 ? cur / perSec : null);
 
 /** Stagger gauge of one NPC: the game sends what is still missing; the samples give the rate the group breaks it at. */
 export interface StaggerState {
@@ -464,6 +468,8 @@ export class Engine {
   private readonly hp = new Map<number, { cur: number | null; max: number | null; at: number }>();
   /** Highest HP value ever seen per entity (survives its death record; cleared on zone change). */
   private readonly hpPeak = new Map<number, number>();
+  /** Recent HP of the monsters this fight hits, for how fast they really lose it (everyone's damage, also strangers'). */
+  private readonly hpTrail = new Map<number, { at: number; cur: number }[]>();
   private readonly stagger = new Map<number, StaggerState>();
   /** The NPC I hit last: the closest observable thing to "my target". */
   private focus: { id: number; at: number } | null = null;
@@ -869,6 +875,7 @@ export class Engine {
           this.meter.closed = true;
         }
         this.hp.set(ev.id, { cur: nextCur, max: ev.max ?? prev?.max ?? null, at: now });
+        if (nextCur !== null && this.meter?.targets.has(ev.id)) this.noteHp(ev.id, nextCur, now);
         if (ev.cur !== null) {
           for (const d of this.duels.values()) {
             if (now - d.lastAt > DUEL_HP_TRACK_MS) continue; // regeneration after the fight is not part of its result
@@ -1559,6 +1566,28 @@ export class Engine {
     for (const [id, v] of this.stagger) if (now - v.at > 5 * 60_000) this.stagger.delete(id);
   }
 
+  /** One HP reading of a monster in the fight. Healing or a reset starts the trail over (only the falling stretch counts). */
+  private noteHp(id: number, cur: number, now: number): void {
+    let trail = this.hpTrail.get(id);
+    const last = trail?.at(-1);
+    if (!trail || (last && cur > last.cur)) {
+      this.hpTrail.delete(id);
+      this.hpTrail.set(id, (trail = []));
+      if (this.hpTrail.size > 40) this.hpTrail.delete(this.hpTrail.keys().next().value as number);
+    }
+    trail.push({ at: now, cur });
+    while (trail.length > 2 && (trail[0]?.at ?? now) < now - HP_RATE_WINDOW_MS) trail.shift();
+  }
+
+  /** HP the monster lost per second over the last moments, from everyone's hits; null until 5 s of readings. */
+  private hpLossRate(id: number, now: number): number | null {
+    const trail = this.hpTrail.get(id);
+    const first = trail?.[0];
+    const last = trail?.at(-1);
+    if (!first || !last || now - last.at > HP_RATE_WINDOW_MS || last.at - first.at < 5000) return null;
+    return (first.cur - last.cur) / ((last.at - first.at) / 1000);
+  }
+
   private focusSnapshot(now: number, groupDps: number, partyDps = 0): FocusSnapshot | null {
     // The NPC you hit last; while a boss fight runs, the boss itself even through a long mechanic.
     const fresh = this.focus && now - this.focus.at <= FOCUS_MS ? this.focus.id : null;
@@ -1580,7 +1609,8 @@ export class Engine {
       hpCur: cur,
       hpMax: max,
       hpPct: cur !== null && max !== null && max > 0 ? Math.min(1, cur / max) : null,
-      ttkSec: cur !== null && cur > 0 && groupDps > 0 ? cur / groupDps : null,
+      // the faster of your party's DPS and the HP really lost: on a world boss many players outside your party hit it too
+      ttkSec: ttk(cur, Math.max(groupDps, this.hpLossRate(id, now) ?? 0)),
       stagger: st ? staggerView(st, code, now) : null,
     };
   }

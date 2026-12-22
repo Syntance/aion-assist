@@ -629,6 +629,18 @@ describe('focus target', () => {
     expect(focus?.ttkSec).toBeCloseTo(100, 0);
   });
 
+  it('takes TTK from how fast the boss really loses HP when others outside the party hit it too (world boss)', () => {
+    const { engine } = setup();
+    engine.apply(hit(SELF, MOB, 10_000), T0);
+    // the boss loses 100K/s although my party deals only 10K/s: strangers hit it too
+    for (let i = 0; i <= 10; i++) {
+      engine.apply({ t: 'hp', id: MOB, cur: 2_000_000 - i * 100_000, max: 2_000_000 }, T0 + i * 1000);
+      engine.apply(hit(SELF, MOB, 10_000), T0 + i * 1000);
+    }
+    // 1M left at 100K/s = 10 s (party DPS alone would say about 100 s)
+    expect(engine.meterSnapshot(T0 + 10_000).focus?.ttkSec).toBeCloseTo(10, 0);
+  });
+
   it('drops the focus after 12 s, on its death and on zone change; ignores other players hits', () => {
     const { engine } = setup();
     engine.apply({ t: 'hp', id: MOB, cur: 500, max: 1000 }, T0);
