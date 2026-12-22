@@ -53,7 +53,7 @@ function entriesFor(cat: GameCatalog, kind: PickerKind, cls: ClassName | 'genera
  * Picks skills or effects from the full game list: a class selector, a search box and every entry with its real name and
  * icon. Nothing picked = everything is shown.
  */
-export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass, ordered = false }: {
+export function CatalogPicker({ title, hint, kind, selected, onChange, defaultClass, ordered = false, single = false }: {
   title: string;
   hint: string;
   kind: PickerKind;
@@ -62,6 +62,8 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
   defaultClass: ClassName | null;
   /** The picked entries are listed in order with arrows to move them (the order they show in). */
   ordered?: boolean;
+  /** Only one entry can be picked (a new pick replaces it). */
+  single?: boolean;
 }) {
   const cat = useCatalog();
   const [open, setOpen] = useState(false);
@@ -78,7 +80,7 @@ export function CatalogPicker({ title, hint, kind, selected, onChange, defaultCl
     const all = kind === 'skills' ? cat.skills.map((s) => ({ id: s.skill, name: s.name, icon: s.icon, tag: null })) : cat.effects.map((e) => ({ id: e.key, name: e.name, icon: e.icon, tag: null }));
     return new Map(all.map((e) => [e.id, e]));
   }, [cat, kind]);
-  const toggle = (id: number): void => onChange(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id].slice(0, 500));
+  const toggle = (id: number): void => onChange(chosen.has(id) ? selected.filter((x) => x !== id) : single ? [id] : [...selected, id].slice(0, 500));
   const move = (i: number, d: -1 | 1): void => {
     const j = i + d;
     if (j < 0 || j >= selected.length) return;

@@ -81,7 +81,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -263,6 +263,59 @@ export const popupsSchema = z.object({
   voice: z.boolean(),
 });
 export type PopupSettings = z.infer<typeof popupsSchema>;
+
+/**
+ * One class's overlay (NotMeter's "class overlays"): a main buff drawn big (icon, name, stack segments, time, bar) and a
+ * row of chosen skills with their cooldowns under it. Shown only while you play that class.
+ */
+export const classOverlaySchema = z.object({
+  enabled: z.boolean(),
+  /** The main buff (effect key from the game data); null = only the skill row. */
+  mainKey: z.number().int().nullable(),
+  /** Skills under it, in this order (their cooldowns). */
+  skills: idList,
+  /** Stack segments of the main buff (0 = none). */
+  stackSlots: z.number().int().min(0).max(10),
+  /** Main icon size in px. */
+  size: z.number().int().min(32).max(120),
+  skillSize: z.number().int().min(20).max(64),
+  /** Accent (name, segments, bar); null = the class colour. */
+  color: hexColor.nullable(),
+  decimal: z.boolean(),
+  /** Gold frame when the stacks are full. */
+  highlightMax: z.boolean(),
+  /** The last seconds turn red. */
+  expiringSec: z.number().int().min(0).max(15),
+  onlyInCombat: z.boolean(),
+  /** Off: when the buff is not on, the overlay stays dimmed instead of hiding. */
+  hideInactive: z.boolean(),
+  showName: z.boolean(),
+  showBar: z.boolean(),
+  /** Pop-up, sound and voice once the stacks are full (again after they drop). */
+  alertMax: z.boolean(),
+  alertSound: z.boolean(),
+  alertVoice: z.boolean(),
+});
+export type ClassOverlaySettings = z.infer<typeof classOverlaySchema>;
+export const DEFAULT_CLASS_OVERLAY: ClassOverlaySettings = {
+  enabled: false,
+  mainKey: null,
+  skills: [],
+  stackSlots: 3,
+  size: 56,
+  skillSize: 30,
+  color: null,
+  decimal: false,
+  highlightMax: true,
+  expiringSec: 3,
+  onlyInCombat: false,
+  hideInactive: false,
+  showName: true,
+  showBar: true,
+  alertMax: false,
+  alertSound: false,
+  alertVoice: false,
+};
 export const DEFAULT_POPUPS: PopupSettings = {
   buffStart: true,
   cooldownReady: false,
@@ -322,6 +375,7 @@ export const settingsSchema = z.object({
     summary: panelSchema.default({ x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     stagger: panelSchema.default({ x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     popups: panelSchema.default({ x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
+    classOverlay: panelSchema.default({ x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     buffs: panelSchema.default({ x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
     debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null }),
@@ -399,6 +453,12 @@ export const settingsSchema = z.object({
   /** Buff bars and the cooldown panel. */
   effectsUi: effectsUiSchema.default(DEFAULT_EFFECTS_UI),
   popups: popupsSchema.default(DEFAULT_POPUPS),
+  /** Per-class overlays; a class missing here uses DEFAULT_CLASS_OVERLAY. */
+  classOverlays: z.partialRecord(z.enum(CLASS_NAMES), classOverlaySchema).default({}),
+  /** Size of the settings opened from the toolbar (inside the overlay), kept between runs. */
+  settingsDialog: z
+    .object({ w: z.number().int().min(640).max(8000), h: z.number().int().min(420).max(8000), maximized: z.boolean() })
+    .default({ w: 1180, h: 820, maximized: false }),
   /** Size of the settings (app) window, kept between runs. */
   controlWindow: z
     .object({ w: z.number().int().min(600).max(8000), h: z.number().int().min(400).max(8000), maximized: z.boolean() })
@@ -431,6 +491,7 @@ export const DEFAULT_SETTINGS: Settings = {
     summary: { x: 420, y: 300, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     stagger: { x: 420, y: 230, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     popups: { x: 700, y: 380, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
+    classOverlay: { x: 760, y: 520, w: 300, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     buffs: { x: 760, y: 420, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
     debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null },
@@ -473,7 +534,9 @@ export const DEFAULT_SETTINGS: Settings = {
   effectsUi: DEFAULT_EFFECTS_UI,
   toolbar: { x: 1100, y: 24 },
   popups: DEFAULT_POPUPS,
+  classOverlays: {},
   controlWindow: { w: 1180, h: 820, maximized: false },
+  settingsDialog: { w: 1180, h: 820, maximized: false },
 };
 
 export type LookupState = 'off' | 'idle' | 'loading' | 'ok' | 'notfound' | 'error';

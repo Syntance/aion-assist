@@ -13,6 +13,7 @@ import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
+import { ClassOverlayFloater } from './components/classOverlay';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, useAlerts, useFightSummary } from './components/floaters';
 import { Toolbar } from './components/Toolbar';
 
@@ -126,6 +127,7 @@ export function App() {
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
         <PopupsFloater snap={snap} popups={popups} />
+        <ClassOverlayFloater snap={snap} />
         <AlertsFloater snap={snap} alerts={alerts} />
         <SummaryFloater snap={snap} summary={summary} />
         <BuffsFloater snap={snap} />

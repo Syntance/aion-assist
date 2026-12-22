@@ -19,7 +19,7 @@ const titleOf = (b: BuffView): string =>
   `${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`;
 
 /** One icon with a clock wipe over it, the stack count and the time under it. */
-function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready }: {
+export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready }: {
   id: number;
   icon: string | null;
   name: string | null;
@@ -209,7 +209,7 @@ export function DebuffsFloater({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const CLASS_VAR = (c: ClassName | null): string => (c ? `var(--color-cls-${c})` : 'var(--color-ink-dim)');
+export const CLASS_VAR = (c: ClassName | null): string => (c ? `var(--color-cls-${c})` : 'var(--color-ink-dim)');
 
 export function PartyBuffsFloater({ snap }: { snap: OverlaySnapshot }) {
   const cfg = snap.settings.effectsUi;

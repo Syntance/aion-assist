@@ -1,19 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
+import { ClassOverlaySettings } from './classOverlaySettings';
 import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settingsExtras';
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
-type TabId = 'look' | 'floaters' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
+type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'look', label: 'Okna i wygląd', icon: 'M2 4h12v8H2ZM2 7h12M5 4v8' },
   { id: 'floaters', label: 'Floatery', icon: 'M2.5 3.5h7v4h-7ZM6.5 9.5h7v3h-7ZM11 3.5h2.5' },
+  { id: 'classes', label: 'Nakładki klas', icon: 'M8 1.5l5.5 3v7L8 14.5 2.5 11.5v-7ZM8 5v6M5.5 6.5 8 8l2.5-1.5' },
   { id: 'meter', label: 'Licznik DPS i PvP', icon: 'M3 13V8M8 13V3M13 13V6' },
   { id: 'boss', label: 'Boss i podsumowanie', icon: 'M2 6.5h12v3H2ZM3 12.5h10' },
   { id: 'buffs', label: 'Bufy i cooldowny', icon: 'M8 2.5a5.5 5.5 0 1 0 .01 0M8 5v3.2l2.2 1.3' },
@@ -25,7 +27,7 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'about', label: 'O aplikacji', icon: 'M8 2a6 6 0 1 0 0.01 0ZM8 7v4M8 5v.01' },
 ];
 
-function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+export function Switch({ checked, onChange, label, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -45,7 +47,7 @@ function Switch({ checked, onChange, label, disabled = false }: { checked: boole
 }
 
 /** One setting: title + explanation on the left, control on the right. */
-function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+export function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-center gap-4 border-b border-line/60 py-3 last:border-b-0">
       <div className="min-w-0 flex-1">
@@ -57,14 +59,14 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
   );
 }
 
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mb-5">
     <h3 className="m-0 mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-ink-mute">{title}</h3>
     <div className="rounded-[8px] bg-row px-3.5">{children}</div>
   </section>
 );
 
-const control = 'rounded-[6px] border border-line bg-panel-head px-2 py-1 text-[12px] text-ink';
+export const control = 'rounded-[6px] border border-line bg-panel-head px-2 py-1 text-[12px] text-ink';
 const button = 'rounded-[6px] bg-panel-head px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-line hover:bg-line';
 
 function ClassLegend({ snap }: { snap: OverlaySnapshot }) {
@@ -97,7 +99,7 @@ function ClassLegend({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-function ColorInput({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
+export function ColorInput({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
   return (
     <input
       type="color"
@@ -164,7 +166,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'popups'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -367,6 +369,7 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   cooldowns: 'Twoje umiejętności na cooldownie; długości aplikacja uczy się z twoich użyć.',
   boss: 'Duży pasek HP bossa, którego bijesz: HP, procent, czas do zabicia, Party DPS i stagger.',
   alerts: 'Napisy o ważnych zdarzeniach w walce. Głos działa też bez tego okna.',
+  classOverlay: 'Główny buf twojej klasy duży (stacki, czas, pasek) i wybrane umiejętności z cooldownami. Każda klasa ma swoje ustawienia w zakładce Nakładki klas.',
   popups: 'Okienko jak w NotMeterze, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
   stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
@@ -785,6 +788,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   summary: 'Control+Alt+9',
   stagger: 'Control+Alt+0',
   popups: 'Control+Shift+5',
+  classOverlay: 'Control+Shift+6',
   buffs: 'Control+Shift+1',
   partyBuffs: 'Control+Shift+2',
   debuffs: 'Control+Shift+3',
@@ -1217,15 +1221,42 @@ function About({ hotkeys, snap }: { hotkeys: { pin: string; edit: string; hideAl
 /** Large settings popup with a tab sidebar; new groups of options are added as tabs/sections. */
 export function SettingsWindow({ snap, onClose, embedded = false }: { snap: OverlaySnapshot; onClose: () => void; embedded?: boolean }) {
   const [tab, setTab] = useState<TabId>('look');
+  const saved = snap.settings.settingsDialog;
+  // the size while dragging the corner; saved when the drag ends
+  const [drag, setDrag] = useState<{ w: number; h: number } | null>(null);
+  const start = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const maxW = Math.round(window.innerWidth * 0.98);
+  const maxH = Math.round(window.innerHeight * 0.96);
+  const size = saved.maximized ? { w: maxW, h: maxH } : { w: Math.min(drag?.w ?? saved.w, maxW), h: Math.min(drag?.h ?? saved.h, maxH) };
+  const onResizeDown = (e: PointerEvent<HTMLSpanElement>): void => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { x: e.clientX, y: e.clientY, w: size.w, h: size.h };
+    setDrag({ w: size.w, h: size.h });
+  };
+  const onResizeMove = (e: PointerEvent<HTMLSpanElement>): void => {
+    const s = start.current;
+    if (!s) return;
+    // the window is centred, so it grows on both sides: twice the pointer's move
+    setDrag({ w: Math.max(640, Math.min(maxW, s.w + (e.clientX - s.x) * 2)), h: Math.max(420, Math.min(maxH, s.h + (e.clientY - s.y) * 2)) });
+  };
+  const onResizeUp = (): void => {
+    if (start.current && drag) window.overlay.updateSettings({ settingsDialog: { w: Math.round(drag.w), h: Math.round(drag.h), maximized: false } });
+    start.current = null;
+    setDrag(null);
+  };
   return (
+    <>
+    {drag && !embedded && <div data-hit="settings" className="fixed inset-0 z-40 cursor-nwse-resize" aria-hidden="true" />}
     <section
       data-hit={embedded ? undefined : 'settings'}
       aria-label="Ustawienia"
       className={
         embedded
           ? 'flex h-full w-full flex-col overflow-hidden bg-panel'
-          : 'absolute left-1/2 top-1/2 z-40 flex h-[min(780px,90vh)] w-[1080px] max-w-[96vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[12px] bg-panel shadow-[0_20px_60px_oklch(0.1_0.02_255/0.75)] ring-1 ring-line'
+          : 'absolute left-1/2 top-1/2 z-40 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[12px] bg-panel shadow-[0_20px_60px_oklch(0.1_0.02_255/0.75)] ring-1 ring-line'
       }
+      style={embedded ? undefined : { width: size.w, height: size.h }}
     >
       <header className={`flex items-center gap-2 bg-panel-head px-4 py-2.5 ${embedded ? 'hidden' : ''}`}>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -1233,7 +1264,20 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
           <path d="M8 4.5l3.5 3.5L8 11.5 4.5 8Z" fill="var(--color-panel-head)" />
         </svg>
         <h2 className="m-0 text-[15px] font-bold">Ustawienia</h2>
-        <button type="button" aria-label="Zamknij ustawienia" onClick={onClose} className="ml-auto grid size-7 place-items-center rounded-[6px] text-ink-dim hover:bg-row hover:text-ink">
+        {!embedded && (
+          <button
+            type="button"
+            aria-label={saved.maximized ? 'Przywróć rozmiar ustawień' : 'Powiększ ustawienia na cały ekran'}
+            title={saved.maximized ? 'Przywróć rozmiar' : 'Na cały ekran'}
+            onClick={() => window.overlay.updateSettings({ settingsDialog: { ...saved, maximized: !saved.maximized } })}
+            className="ml-auto grid size-7 place-items-center rounded-[6px] text-ink-dim hover:bg-row hover:text-ink"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+              {saved.maximized ? <path d="M5 3.5h7.5V11M3.5 5.5h7v7h-7Z" /> : <path d="M3 3h10v10H3Z" />}
+            </svg>
+          </button>
+        )}
+        <button type="button" aria-label="Zamknij ustawienia" onClick={onClose} className="grid size-7 place-items-center rounded-[6px] text-ink-dim hover:bg-row hover:text-ink">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
             <path d="M3 3l10 10M13 3L3 13" />
           </svg>
@@ -1264,6 +1308,7 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
           <h3 className="m-0 mb-4 text-[18px] font-bold">{TABS.find((t) => t.id === tab)?.label}</h3>
           {tab === 'look' && <Look snap={snap} />}
           {tab === 'floaters' && <FloatersTab snap={snap} />}
+          {tab === 'classes' && <ClassOverlaySettings snap={snap} />}
           {tab === 'meter' && <Behavior snap={snap} part="meter" />}
           {tab === 'boss' && <Floaters snap={snap} part="boss" />}
           {tab === 'buffs' && <EffectsSettings snap={snap} />}
@@ -1277,6 +1322,23 @@ export function SettingsWindow({ snap, onClose, embedded = false }: { snap: Over
         {PREVIEW_FOR[tab] && <LivePreview snap={snap} panels={PREVIEW_FOR[tab]} summary={null} />}
         </div>
       </div>
+      {!embedded && !saved.maximized && (
+        <span
+          role="separator"
+          aria-label="Zmień rozmiar ustawień (przeciągnij)"
+          title="Przeciągnij, aby zmienić rozmiar"
+          onPointerDown={onResizeDown}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeUp}
+          onPointerCancel={onResizeUp}
+          className="absolute right-0 bottom-0 z-10 size-5 cursor-nwse-resize touch-none text-ink-mute hover:text-ink"
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" stroke="currentColor" strokeWidth="1.4">
+            <path d="M14 6 6 14M14 10l-4 4" />
+          </svg>
+        </span>
+      )}
     </section>
+    </>
   );
 }

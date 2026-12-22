@@ -56,7 +56,7 @@ export function popupEvents(prev: PopupState, snap: OverlaySnapshot, cfg: PopupS
 }
 
 /** A short two-note chime (generated, no sound files). */
-function chime(volume: number): void {
+export function chime(volume: number): void {
   const Ctx = window.AudioContext;
   if (!Ctx) return;
   const ctx = new Ctx();
