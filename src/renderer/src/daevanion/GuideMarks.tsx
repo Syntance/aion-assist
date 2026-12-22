@@ -65,6 +65,8 @@ export function GuideMarks({ guide }: { guide: DaevanionGuide }) {
   const remove = new Set(guide.remove);
   const { style, cursor } = guide;
   const steps = style === 'steps';
+  // nothing to show yet: faint corners on every glyph, to line the guide up before reading the board
+  const aligning = guide.steps.length === 0 && guide.remove.length === 0;
   return (
     <svg viewBox={`0 0 ${BOARD_SIZE} ${BOARD_SIZE}`} className="block h-full w-full overflow-visible" aria-hidden="true">
       {guide.cells.map(([id, row, col]) => {
@@ -73,6 +75,7 @@ export function GuideMarks({ guide }: { guide: DaevanionGuide }) {
         const index = order.get(id) ?? -1;
         if (remove.has(id)) return <Cross key={id} x={x} y={y} />;
         if (owned.has(id) || (steps && index >= 0 && index < cursor)) return <Check key={id} x={x} y={y} />;
+        if (index < 0 && aligning) return <g key={id} opacity={0.75}><Corners x={x} y={y} color={CHALK} len={11} width={2.4} /></g>;
         if (index < 0) return style === 'contrast' ? <rect key={id} x={x - HALF} y={y - HALF} width={HALF * 2} height={HALF * 2} rx={5} fill={VEIL} /> : null;
         const current = steps && index === cursor;
         const ahead = steps && !current;

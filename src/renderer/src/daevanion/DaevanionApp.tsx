@@ -181,6 +181,10 @@ export function DaevanionApp() {
   }, [guideKey]);
 
   const optimize = (show: boolean) => {
+    if (Math.min(settings.budget, maxBudget) <= 0) {
+      setMessage('Najpierw podaj wolne punkty po lewej: liczbę przed „/” przy krysztale na górze planszy w grze.');
+      return;
+    }
     worker.current?.terminate();
     const w = new Worker(new URL('./solverWorker.ts', import.meta.url), { type: 'module' });
     worker.current = w;
@@ -418,12 +422,21 @@ export function DaevanionApp() {
             <button
               type="button"
               className={btn}
-              disabled={!shown || running}
+              disabled={running}
               title="Otwórz tę planszę w grze i dopasuj do niej przewodnik. Aplikacja zrobi zrzut ekranu, rozpozna odblokowane glify i pokaże, co zdjąć, a co dodać."
-              onClick={() => window.daevanion.scan()}
+              onClick={() => {
+                if (shown && shown.title === boardName(board)) {
+                  window.daevanion.scan();
+                  return;
+                }
+                // no guide yet: show the board's glyphs so it can be lined up first
+                window.daevanion.setGuide(buildGuide(board, plan, state.guideStyle));
+                setMessage(`Przewodnik planszy ${boardName(board)} jest w grze (białe narożniki na wszystkich glifach). Otwórz tę planszę w grze, dopasuj narożniki strzałkami i kliknij „Odczytaj planszę” przy przewodniku albo tutaj jeszcze raz.`);
+              }}
             >
-              Odczytaj planszę z gry i pokaż zmiany
+              {shown && shown.title === boardName(board) ? 'Odczytaj planszę z gry i pokaż zmiany' : 'Dopasuj przewodnik i odczytaj planszę'}
             </button>
+            {!plan && <p className="m-0 text-[11px] leading-snug text-ink-dim">Podgląd pojawi się po policzeniu ścieżki. Odczyt planszy działa bez niej.</p>}
             {shown && (
               <button type="button" className={btn} disabled={running} onClick={() => showChanges(board, profile)}>
                 Pokaż zmiany dla zaznaczonych ✓

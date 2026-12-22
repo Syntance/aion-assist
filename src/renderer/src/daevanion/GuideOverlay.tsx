@@ -13,7 +13,7 @@ export function DaevanionGuideOverlay() {
   useEffect(() => window.daevanion.onGuide(setView), []);
   const { guide, area } = view;
   // hidden while the board is read from the screen (the screenshot must not see the guide)
-  if (!guide || !area || view.scanning || (guide.steps.length === 0 && guide.remove.length === 0)) return null;
+  if (!guide || !area || view.scanning || guide.cells.length === 0) return null;
   const box = guideBounds(area, guide.placement);
   const adjust = (change: GuideAdjust) => () => window.daevanion.adjust(change);
   const step = 8;
@@ -40,7 +40,7 @@ export function DaevanionGuideOverlay() {
           </span>
         )}
         <span className="text-ink-dim">
-          {guide.style === 'steps' ? `Krok ${Math.min(guide.cursor + 1, guide.steps.length)} / ${guide.steps.length}` : `Glifów: ${guide.steps.length}`}
+          {guide.steps.length === 0 && guide.remove.length === 0 ? 'Dopasuj narożniki do glifów, potem odczytaj planszę.' : guide.style === 'steps' ? `Krok ${Math.min(guide.cursor + 1, guide.steps.length)} / ${guide.steps.length}` : `Glifów: ${guide.steps.length}`}
         </span>
         {guide.style === 'steps' && (
           <div className="flex gap-1">
