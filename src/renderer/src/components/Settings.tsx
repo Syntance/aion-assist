@@ -613,7 +613,7 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
         </Row>
         <CatalogPicker
           title="Śledzone umiejętności i wyprzedzenie"
-          hint="Przy każdej wpisz klawisz z gry (kliknij pole i naciśnij klawisz), a powiadomienie pokaże go obok nazwy. Ustaw też, ile sekund wcześniej ma się pokazać i odliczać (0 = dopiero, gdy gotowa). Nic nie wybrane = każdy śledzony cooldown, bez wyprzedzenia."
+          hint="Przy każdej wpisz klawisz z gry (kliknij pole i naciśnij klawisz), a powiadomienie pokaże go obok nazwy. Ustaw też, ile sekund wcześniej ma się pokazać i odliczać (0 = dopiero, gdy gotowa), ile ma ładunków (np. Ambush 2: powiadomienie pokaże ×2, ×1) i, jeśli czas liczy się źle, jej cooldown na sztywno. Nic nie wybrane = każdy śledzony cooldown, bez wyprzedzenia."
           kind="skills"
           ordered
           selected={cfg.skillIds}
@@ -659,6 +659,42 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
               {[0, 1, 2, 3, 4, 5, 7, 10, 15].map((n) => (
                 <option key={n} value={n}>
                   {n === 0 ? 'od razu' : `${n} s wcześniej`}
+                </option>
+              ))}
+            </select>
+            <select
+              className={`${control} w-[78px]`}
+              aria-label={`Ładunki: ${name}`}
+              title="Ładunki (np. Ambush ma 2)"
+              value={cfg.skillCharges[String(id)] ?? 1}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                const { [String(id)]: _drop, ...rest } = cfg.skillCharges;
+                void _drop;
+                set({ skillCharges: v > 1 ? { ...rest, [String(id)]: v } : rest });
+              }}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n === 1 ? '1 ładunek' : `${n} ładunki`}
+                </option>
+              ))}
+            </select>
+            <select
+              className={`${control} w-[92px]`}
+              aria-label={`Cooldown: ${name}`}
+              title="Cooldown: sam liczony z twoich użyć albo wpisany na sztywno"
+              value={cfg.skillCooldown[String(id)] ?? 0}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                const { [String(id)]: _drop, ...rest } = cfg.skillCooldown;
+                void _drop;
+                set({ skillCooldown: v > 0 ? { ...rest, [String(id)]: v } : rest });
+              }}
+            >
+              {[0, 5, 6, 8, 10, 12, 15, 18, 20, 24, 25, 30, 36, 40, 45, 60, 90, 120, 180].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? 'CD: auto' : `CD ${n} s`}
                 </option>
               ))}
             </select>

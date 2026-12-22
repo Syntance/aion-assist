@@ -915,7 +915,7 @@ export class Engine {
         if (ev.actor === this.selfId) {
           this.effects.cast(baseSkill(ev.skill), now);
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
-          if (this.casts.length > 40) this.casts.shift();
+          if (this.casts.length > 80) this.casts.shift();
           this.dirty = true;
         }
         // my side's casts feed the per-skill Casts column
@@ -1696,7 +1696,7 @@ export class Engine {
       self: this.selfId !== null ? view(this.selfId) : [],
       party,
       partyHp,
-      casts: this.casts.filter((c) => now - c.at < 60_000).map((c) => ({ id: c.id, skill: c.skill, name: null, icon: null, agoMs: now - c.at })),
+      casts: this.casts.filter((c) => now - c.at < 300_000).map((c) => ({ id: c.id, skill: c.skill, name: null, icon: null, agoMs: now - c.at })),
       target: this.focus ? view(this.focus.id) : [],
       cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null, icon: null })),
       known: this.effects.known().map((k) => ({ ...k, name: null, icon: null })),

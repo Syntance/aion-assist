@@ -23,6 +23,10 @@ export interface CdPopup {
   readyAt: number;
   /** When the phase last changed (for the timeouts). */
   since: number;
+  /** Charges ready now, for a skill with more than one (null = no charges set). */
+  charges?: number | null;
+  /** Its number of charges (set in the settings). */
+  maxCharges?: number | null;
 }
 
 export interface CdState {
@@ -44,6 +48,31 @@ export interface CdInput {
   info: (skill: number) => { name: string | null; icon: string | null };
   /** Skills that may raise a pop-up. */
   wanted: (skill: number) => boolean;
+  /** Charges ready now and how many it has, for skills with charges set. */
+  charges?: (skill: number) => { now: number; max: number } | null;
+}
+
+/**
+ * Charges from your casts: every cast takes one, and they come back one at a time, each after the cooldown. Casts
+ * are how long ago they were (ms); before the first one seen the skill is taken as full. nextMs = time to the next
+ * charge (null = full).
+ */
+export function chargeState(castsAgo: number[], max: number, cdMs: number): { charges: number; nextMs: number | null } {
+  let charges = max;
+  let refill: number | null = null; // when the charge being refilled comes back, in "ms ago" (counts down to 0 = now)
+  const advance = (at: number): void => {
+    while (refill !== null && at <= refill) {
+      charges = Math.min(max, charges + 1);
+      refill = charges < max ? refill - cdMs : null;
+    }
+  };
+  for (const ago of [...castsAgo].sort((a, b) => b - a)) {
+    advance(ago);
+    charges = Math.max(0, charges - 1);
+    if (refill === null) refill = ago - cdMs;
+  }
+  advance(0);
+  return { charges, nextMs: refill === null ? null : -refill };
 }
 
 export const leadMs = (cfg: PopupSettings, skill: number): number => (cfg.skillLead[String(skill)] ?? 0) * 1000;
@@ -93,6 +122,13 @@ export function cdStep(prev: CdState, input: CdInput, cfg: PopupSettings, now: n
       out.push(p);
     }
   }
+  if (input.charges) {
+    for (let i = 0; i < out.length; i++) {
+      const p = out[i];
+      const c = p ? input.charges(p.skill) : null;
+      if (p && c) out[i] = { ...p, charges: c.now, maxCharges: c.max };
+    }
+  }
   return { next: { popups: out.slice(-cfg.maxShown * 2), cooling: new Set(input.cooling.keys()), primed: true, seq }, becameReady };
 }
 
@@ -108,6 +144,7 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
   const state = useRef<CdState>(emptyCdState());
   const [list, setList] = useState<CdPopup[]>([]);
   const snapRef = useRef(snap);
+  const got = useRef<{ casts: OverlaySnapshot['effects']['casts'] | null; at: number }>({ casts: null, at: 0 });
   snapRef.current = snap;
   const step = (): void => {
     const s = snapRef.current;
@@ -121,11 +158,27 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
     }
     const known = new Map(s.effects.known.map((k) => [skillBase(k.skill), k]));
     const names = new Map(s.effects.cooldowns.map((c) => [skillBase(c.skill), c]));
+    // skills with charges or a cooldown set by hand: worked out from your casts instead of the learned timer
+    if (got.current.casts !== s.effects.casts) got.current = { casts: s.effects.casts, at: now };
+    const late = now - got.current.at;
+    const charges = new Map<number, { now: number; max: number }>();
+    const manual = new Set([...Object.keys(cfg.skillCharges), ...Object.keys(cfg.skillCooldown)].map(Number));
+    for (const skill of manual) {
+      const max = cfg.skillCharges[String(skill)] ?? 1;
+      const cdMs = (cfg.skillCooldown[String(skill)] ?? 0) * 1000 || (known.get(skill)?.cooldownMs ?? 0);
+      if (cdMs <= 0) continue;
+      const ago = s.effects.casts.filter((c) => skillBase(c.skill) === skill).map((c) => c.agoMs + late);
+      const st = chargeState(ago, max, cdMs);
+      if (st.charges === 0 && st.nextMs !== null) cooling.set(skill, st.nextMs);
+      else cooling.delete(skill);
+      if (max > 1) charges.set(skill, { now: st.charges, max });
+    }
     const { next, becameReady } = cdStep(
       state.current,
       {
         cooling,
         wanted: wantedFor(s),
+        charges: (skill) => charges.get(skill) ?? null,
         info: (skill) => {
           const k = known.get(skill) ?? names.get(skill);
           return { name: k?.name ?? null, icon: k?.icon ?? null };
@@ -177,6 +230,16 @@ export function CdPopupLine({ popup, cfg, now }: { popup: CdPopup; cfg: PopupSet
           {cfg.skillKeys[String(popup.skill)]}
         </kbd>
       )}
+      {popup.maxCharges && popup.maxCharges > 1 && popup.charges !== null && popup.charges !== undefined && (
+        <span
+          className="on-game num rounded-[4px] px-1 font-extrabold leading-none"
+          style={{ fontSize: '0.8em', color: popup.charges > 0 ? 'oklch(0.9 0.12 85)' : 'oklch(0.7 0.02 250)', background: 'oklch(0.2 0.02 250 / 0.8)' }}
+          aria-label={`Ładunki: ${popup.charges} z ${popup.maxCharges}`}
+          title="Ładunki"
+        >
+          ×{popup.charges}
+        </span>
+      )}
       {used ? (
         <span className="on-game font-extrabold leading-none text-[oklch(0.98_0.01_150)]" aria-label="użyte">
           ✓
@@ -195,7 +258,7 @@ export function CdPopupLine({ popup, cfg, now }: { popup: CdPopup; cfg: PopupSet
 }
 
 const SAMPLE = (now: number): CdPopup[] => [
-  { id: -1, skill: 13_060_000, name: 'Ambush', icon: 'AS_SKILL_006', phase: 'ready', readyAt: now, since: now },
+  { id: -1, skill: 13_060_000, name: 'Ambush', icon: 'AS_SKILL_006', phase: 'ready', readyAt: now, since: now, charges: 2, maxCharges: 2 },
   { id: -2, skill: 13_350_000, name: 'Heart Gore', icon: 'AS_SKILL_035', phase: 'countdown', readyAt: now + 2400, since: now },
   { id: -3, skill: 13_100_000, name: 'Savage Roar', icon: 'AS_SKILL_010', phase: 'used', readyAt: now, since: now },
 ];
