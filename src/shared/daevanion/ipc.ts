@@ -12,4 +12,8 @@ export const DAEVANION_IPC = {
   current: 'daevanion:current',
   /** Renderer -> main: the player's class (if known) for the optimizer's default. */
   context: 'daevanion:context',
+  /** Overlay / optimizer -> main: read the unlocked glyphs from the screen under the guide. */
+  scan: 'daevanion:scan',
+  /** Main -> optimizer: what the reading found. */
+  scanned: 'daevanion:scanned',
 } as const;

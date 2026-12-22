@@ -13,6 +13,10 @@ export const guideSchema = z.object({
   required: z.array(id).max(225),
   owned: z.array(id).max(225),
   goals: z.array(id).max(225),
+  /** Unlocked glyphs the better build leaves out (drawn as "take off"). */
+  remove: z.array(id).max(225).default([]),
+  /** Row and column of the start glyph (the screen reading walks out from it). */
+  start: z.tuple([z.number().int().min(1).max(15), z.number().int().min(1).max(15)]).nullable().default(null),
   style: z.enum(GUIDE_STYLES),
   cursor: z.number().int().min(0).max(225),
   placement: placementSchema,
@@ -30,6 +34,18 @@ export interface GuideArea {
 export interface GuideView {
   guide: DaevanionGuide | null;
   area: GuideArea | null;
+  /** The board is being read from the screen: the guide hides for that moment. */
+  scanning?: boolean;
+}
+
+/** What reading the board from the screen found (sent to the optimizer window). */
+export interface ScanResult {
+  /** Board title of the guide that was lined up. */
+  title: string;
+  owned: number[];
+  sure: boolean;
+  /** Why nothing could be read (no guide shown, no picture). */
+  error: string | null;
 }
 
 export const guideAdjustSchema = z.object({

@@ -7,6 +7,8 @@ const CHALK = 'oklch(0.95 0.012 95)';
 const SHADOW = 'oklch(0.16 0.02 250 / 0.92)';
 const VEIL = 'oklch(0.12 0.02 250 / 0.78)';
 const TINT = 'oklch(0.9 0.13 88 / 0.14)';
+const RED = 'oklch(0.66 0.21 25)';
+const RED_TINT = 'oklch(0.66 0.21 25 / 0.18)';
 
 const HALF = 34; // half of a glyph's frame inside its 84 px cell
 
@@ -23,6 +25,19 @@ function Corners({ x, y, color, len, width }: { x: number; y: number; color: str
     <>
       <path d={d} fill="none" stroke={SHADOW} strokeWidth={width + 4} strokeLinecap="square" />
       <path d={d} fill="none" stroke={color} strokeWidth={width} strokeLinecap="square" />
+    </>
+  );
+}
+
+/** A glyph to take off: a red cross over it. */
+function Cross({ x, y }: { x: number; y: number }) {
+  const d = `M${x - 20},${y - 20}L${x + 20},${y + 20}M${x + 20},${y - 20}L${x - 20},${y + 20}`;
+  return (
+    <>
+      <rect x={x - HALF} y={y - HALF} width={HALF * 2} height={HALF * 2} rx={6} fill="none" stroke={SHADOW} strokeWidth={7} />
+      <rect x={x - HALF} y={y - HALF} width={HALF * 2} height={HALF * 2} rx={6} fill={RED_TINT} stroke={RED} strokeWidth={3.5} />
+      <path d={d} fill="none" stroke={SHADOW} strokeWidth={10} strokeLinecap="round" />
+      <path d={d} fill="none" stroke={RED} strokeWidth={5} strokeLinecap="round" />
     </>
   );
 }
@@ -47,6 +62,7 @@ export function GuideMarks({ guide }: { guide: DaevanionGuide }) {
   const required = new Set(guide.required);
   const owned = new Set(guide.owned);
   const goals = new Set(guide.goals);
+  const remove = new Set(guide.remove);
   const { style, cursor } = guide;
   const steps = style === 'steps';
   return (
@@ -55,6 +71,7 @@ export function GuideMarks({ guide }: { guide: DaevanionGuide }) {
         const x = (col - 0.5) * CELL;
         const y = (row - 0.5) * CELL;
         const index = order.get(id) ?? -1;
+        if (remove.has(id)) return <Cross key={id} x={x} y={y} />;
         if (owned.has(id) || (steps && index >= 0 && index < cursor)) return <Check key={id} x={x} y={y} />;
         if (index < 0) return style === 'contrast' ? <rect key={id} x={x - HALF} y={y - HALF} width={HALF * 2} height={HALF * 2} rx={5} fill={VEIL} /> : null;
         const current = steps && index === cursor;

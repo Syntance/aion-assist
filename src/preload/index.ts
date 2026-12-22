@@ -3,7 +3,7 @@ import { IPC } from '@shared/ipc';
 import type { OverlayApi, OverlaySnapshot } from '@shared/types';
 import { DAEVANION_IPC } from '@shared/daevanion/ipc';
 import type { DaevanionApi } from '@shared/daevanion/api';
-import type { GuideView } from '@shared/daevanion/guide';
+import type { GuideView, ScanResult } from '@shared/daevanion/guide';
 
 const api: OverlayApi = {
   onSnapshot(listener) {
@@ -58,6 +58,12 @@ const daevanion: DaevanionApi = {
     return () => ipcRenderer.removeListener(DAEVANION_IPC.guide, handler);
   },
   context: () => ipcRenderer.invoke(DAEVANION_IPC.context),
+  scan: () => ipcRenderer.send(DAEVANION_IPC.scan),
+  onScanned(listener) {
+    const handler = (_e: unknown, result: ScanResult): void => listener(result);
+    ipcRenderer.on(DAEVANION_IPC.scanned, handler);
+    return () => ipcRenderer.removeListener(DAEVANION_IPC.scanned, handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('daevanion', daevanion);

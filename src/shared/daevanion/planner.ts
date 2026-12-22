@@ -227,3 +227,22 @@ export function guideMarks(board: DaevanionBoard, scope: Scope, settings: ScopeS
     goals: board.nodes.filter((n) => n.effects.some((e) => top.includes(e.name))).map((n) => n.id),
   };
 }
+
+/** The profile with the board's "owned" marks replaced by what was read from the game screen (other marks stay). */
+export function withScannedOwned(profile: DaevanionProfile, board: DaevanionBoard, owned: readonly number[]): DaevanionProfile {
+  const onBoard = new Set(board.nodes.map((n) => String(n.id)));
+  const marks = Object.fromEntries(Object.entries(profile.marks).filter(([id, mark]) => !(mark === 'owned' && onBoard.has(id))));
+  for (const id of owned) if (onBoard.has(String(id))) marks[String(id)] = 'owned';
+  return { ...profile, marks };
+}
+
+/**
+ * The best build for the points already spent plus the free ones, as if nothing were unlocked yet: what the
+ * unlocked glyphs are compared with to say what to take off and what to unlock instead.
+ */
+export function rebuildInput(scope: Scope, settings: ScopeSettings, profile: DaevanionProfile): SolveInput {
+  const nodes = scopeNodes(scope);
+  const spent = nodes.filter((n) => markOf(profile, n.id) === 'owned').reduce((s, n) => s + n.cost, 0);
+  const fresh: DaevanionProfile = { ...profile, marks: Object.fromEntries(Object.entries(profile.marks).filter(([, mark]) => mark !== 'owned')) };
+  return solveInput(scope, { ...settings, budget: settings.budget + spent }, fresh);
+}

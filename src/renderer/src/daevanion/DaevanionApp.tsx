@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CLASS_NAMES, iconUrl, type ClassName } from '@shared/types';
 import { boardName, boardsFor, effectName, formatEffectValue, statName, type DaevanionBoard } from '@shared/daevanion/boards';
 import { decodeBuild, encodeBuild } from '@shared/daevanion/codec';
-import type { DaevanionGuide, GuideView } from '@shared/daevanion/guide';
+import type { DaevanionGuide, GuideView, ScanResult } from '@shared/daevanion/guide';
+import { boardChanges } from '@shared/daevanion/scan';
+import type { Plan as SolverPlan, SolveInput } from '@shared/daevanion/solver';
 import {
   applyMark,
   emptyProfile,
@@ -15,12 +17,14 @@ import {
   planBonuses,
   priorityOf,
   profileKey,
+  rebuildInput,
   scopeOf,
   selectedBoard,
   sharesPool,
   skillOf,
   solveInput,
   statCounts,
+  withScannedOwned,
   stepsOn,
   type DaevanionProfile,
   type GlyphMark,
@@ -154,11 +158,14 @@ export function DaevanionApp() {
     const marks = guideMarks(target, scope, settings, profile, withPlan);
     const steps = stepsOn(withPlan, target);
     const sameRoute = shown && shown.title === boardName(target) && shown.steps.join() === steps.join();
+    const start = target.nodes.find((n) => n.start);
     return {
       title: boardName(target),
       cells: target.nodes.filter((n) => !n.start).map((n) => [n.id, n.row, n.col] as [number, number, number]),
       steps,
       ...marks,
+      remove: [],
+      start: start ? [start.row, start.col] : null,
       style,
       cursor: sameRoute ? shown.cursor : 0,
       placement: state.placement,
@@ -204,6 +211,74 @@ export function DaevanionApp() {
     };
     w.postMessage(solveInput(scope, settings, profile));
   };
+  /** Runs one search in a worker and calls back with its plan (null when it failed). */
+  const solveInWorker = (input: SolveInput, done: (plan: SolverPlan | null) => void) => {
+    worker.current?.terminate();
+    const w = new Worker(new URL('./solverWorker.ts', import.meta.url), { type: 'module' });
+    worker.current = w;
+    setRunning(true);
+    w.onmessage = (e: MessageEvent<SolverPlan>) => {
+      w.terminate();
+      worker.current = null;
+      setRunning(false);
+      done(e.data);
+    };
+    w.onerror = () => {
+      w.terminate();
+      worker.current = null;
+      setRunning(false);
+      done(null);
+    };
+    w.postMessage(input);
+  };
+
+  /** What to change on one board: the unlocked glyphs against the best build for the same points, drawn in game. */
+  const showChanges = (target: DaevanionBoard, withOwned: DaevanionProfile) => {
+    const targetScope = scopeOf(boards, target, withOwned);
+    const targetSettings = withOwned.scopes[targetScope.key] ?? emptyScope();
+    const owned = target.nodes.filter((n) => markOf(withOwned, n.id) === 'owned').map((n) => n.id);
+    setMessage('Liczę, co zmienić…');
+    solveInWorker(rebuildInput(targetScope, targetSettings, withOwned), (ideal) => {
+      if (!ideal) {
+        setMessage('Obliczenia przerwane błędem.');
+        return;
+      }
+      if (ideal.status !== 'ok') {
+        setMessage(STATUS_TEXT[ideal.status]);
+        return;
+      }
+      const best = stepsOn(ideal, target);
+      const diff = boardChanges(owned, best);
+      if (diff.remove.length === 0 && diff.add.length === 0) {
+        setMessage('Ta plansza jest już ułożona najlepiej dla tych ustawień. Nic nie trzeba zmieniać.');
+        return;
+      }
+      setMessage(`Zmiany na ${boardName(target)}: zdejmij ${diff.remove.length} (czerwone ✕), odblokuj ${diff.add.length} (złote). Przewodnik pokazuje je w grze.`);
+      const adds = best.filter((id) => !owned.includes(id));
+      const guide = buildGuide(target, null, state.guideStyle === 'steps' ? 'steps' : 'numbers');
+      window.daevanion.setGuide({ ...guide, steps: adds, owned: diff.keep, remove: diff.remove, cursor: 0 });
+    });
+  };
+
+  // a reading of the game screen: mark what is unlocked, then show what to change
+  const onScanned = (r: ScanResult) => {
+    if (r.error) {
+      setMessage(r.error);
+      return;
+    }
+    if (!r.sure) {
+      setMessage('Na zrzucie nie widać odblokowanych glifów. Otwórz tę planszę w grze, dopasuj przewodnik do glifów i spróbuj jeszcze raz.');
+      return;
+    }
+    const target = boards.find((b) => boardName(b) === r.title) ?? board;
+    const next = withScannedOwned(profile, target, r.owned);
+    setProfile(() => next);
+    showChanges(target, next);
+  };
+  const scannedRef = useRef(onScanned);
+  scannedRef.current = onScanned;
+  useEffect(() => window.daevanion.onScanned((r) => scannedRef.current(r)), []);
+
   const cancel = () => {
     worker.current?.terminate();
     worker.current = null;
@@ -338,6 +413,20 @@ export function DaevanionApp() {
             {shown && (
               <button type="button" className={btn} onClick={() => window.daevanion.setGuide(null)}>
                 Ukryj przewodnik w grze
+              </button>
+            )}
+            <button
+              type="button"
+              className={btn}
+              disabled={!shown || running}
+              title="Otwórz tę planszę w grze i dopasuj do niej przewodnik. Aplikacja zrobi zrzut ekranu, rozpozna odblokowane glify i pokaże, co zdjąć, a co dodać."
+              onClick={() => window.daevanion.scan()}
+            >
+              Odczytaj planszę z gry i pokaż zmiany
+            </button>
+            {shown && (
+              <button type="button" className={btn} disabled={running} onClick={() => showChanges(board, profile)}>
+                Pokaż zmiany dla zaznaczonych ✓
               </button>
             )}
             {running ? (

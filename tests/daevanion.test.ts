@@ -258,7 +258,7 @@ describe('Daevanion data and planner', () => {
 });
 
 describe('Daevanion guide', () => {
-  const guide: DaevanionGuide = { title: 'x', cells: [], steps: [1, 2, 3], required: [], owned: [], goals: [], style: 'steps', cursor: 0, placement: { x: 0, y: 0, zoom: 1 } };
+  const guide: DaevanionGuide = { title: 'x', cells: [], steps: [1, 2, 3], required: [], owned: [], goals: [], remove: [], start: null, style: 'steps', cursor: 0, placement: { x: 0, y: 0, zoom: 1 } };
   it('places the board on the game area and keeps nudges in range', () => {
     const r = guideBounds({ x: 0, y: 0, w: 2560, h: 1440 }, guide.placement);
     expect(r.w).toBe(1260);

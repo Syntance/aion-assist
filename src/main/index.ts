@@ -2,13 +2,14 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { effectInfo, gameCatalog, skillInfo } from './gameData';
 import { release } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, Menu, nativeImage, screen, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, shell, ipcMain, Menu, nativeImage, screen, Tray, utilityProcess } from 'electron';
 import { DemoSource, demoLookup } from '@core/demo';
 import { buildDetail, Engine, isWorldNpc } from '@core/engine/engine';
 import type { CaptureToMain, MainToCapture } from '@shared/captureMessages';
 import { IPC } from '@shared/ipc';
 import { DAEVANION_IPC } from '@shared/daevanion/ipc';
-import { adjustGuide, guideAdjustSchema, guideSchema, type DaevanionGuide, type GuideView } from '@shared/daevanion/guide';
+import { adjustGuide, CELL, guideAdjustSchema, guideBounds, guideSchema, type DaevanionGuide, type GuideView, type ScanResult } from '@shared/daevanion/guide';
+import { cellScore, classifyOwned } from '@shared/daevanion/scan';
 import {
   hitRectsSchema,
   kdaActionSchema,
@@ -366,19 +367,75 @@ function main(): void {
     if (!app.isPackaged && devUrl) void daevWin.loadURL(`${devUrl}?daevanion=1`);
     else void daevWin.loadFile(join(__dirname, '../renderer/index.html'), { query: { daevanion: '1' } });
   };
+  let daevScanning = false;
   const guideView = (): GuideView => {
-    if (!daevGuide || !win || win.isDestroyed()) return { guide: daevGuide, area: null };
+    if (!daevGuide || !win || win.isDestroyed()) return { guide: daevGuide, area: null, scanning: daevScanning };
     const b = win.getBounds();
     // until the game was seen in front, the guide assumes it fills the overlay's monitor
-    if (!gameRect) return { guide: daevGuide, area: { x: 0, y: 0, w: b.width, h: b.height } };
+    if (!gameRect) return { guide: daevGuide, area: { x: 0, y: 0, w: b.width, h: b.height }, scanning: daevScanning };
     const dip = screen.screenToDipRect(null, { x: gameRect.left, y: gameRect.top, width: gameRect.right - gameRect.left, height: gameRect.bottom - gameRect.top });
-    return { guide: daevGuide, area: { x: dip.x - b.x, y: dip.y - b.y, w: dip.width, h: dip.height } };
+    return { guide: daevGuide, area: { x: dip.x - b.x, y: dip.y - b.y, w: dip.width, h: dip.height }, scanning: daevScanning };
+  };
+  /**
+   * Reads the unlocked glyphs from the screen under the lined-up guide: hides the guide for a moment, takes an
+   * ordinary screenshot of the monitor (the same Windows capture any screenshot tool uses), scores each glyph square.
+   */
+  const scanBoard = async (): Promise<ScanResult> => {
+    const guide = daevGuide;
+    const view = guideView();
+    if (!guide || !view.area || !win || win.isDestroyed()) return { title: guide?.title ?? '', owned: [], sure: false, error: 'Najpierw pokaż przewodnik i dopasuj go do planszy w grze.' };
+    const wb = win.getBounds();
+    const box = guideBounds(view.area, guide.placement);
+    const boardDip = { x: wb.x + box.x, y: wb.y + box.y, width: box.w, height: box.h };
+    const display = screen.getDisplayMatching({ x: Math.round(boardDip.x), y: Math.round(boardDip.y), width: Math.round(boardDip.width), height: Math.round(boardDip.height) });
+    daevScanning = true;
+    pushGuide();
+    try {
+      await new Promise((r) => setTimeout(r, 250)); // let the overlay repaint without the guide
+      const scale = display.scaleFactor;
+      const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) };
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+      const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+      if (!source || source.thumbnail.isEmpty()) return { title: guide.title, owned: [], sure: false, error: 'Nie udało się zrobić zrzutu ekranu.' };
+      const shot = source.thumbnail;
+      const { width, height } = shot.getSize();
+      const k = width / display.bounds.width; // thumbnail pixels per DIP
+      const bx = (boardDip.x - display.bounds.x) * k;
+      const by = (boardDip.y - display.bounds.y) * k;
+      const cellPx = (boardDip.width / 15) * k;
+      const bitmap = shot.toBitmap();
+      const half = cellPx * (22 / CELL); // the middle of the glyph, inside its frame
+      const samples = guide.cells.map(([id, row, col]) => ({ id, row, col, score: cellScore(bitmap, width, height, bx + (col - 0.5) * cellPx, by + (row - 0.5) * cellPx, half) }));
+      const out = classifyOwned(samples, guide.start);
+      log.info(`daevanion scan ${guide.title}: ${out.owned.length} owned, sure=${out.sure}`);
+      return { title: guide.title, owned: out.owned, sure: out.sure, error: null };
+    } catch (err) {
+      log.warn(`daevanion scan failed: ${String(err)}`);
+      return { title: guide.title, owned: [], sure: false, error: 'Odczyt ekranu się nie udał.' };
+    } finally {
+      daevScanning = false;
+      pushGuide();
+    }
   };
   const pushGuide = (): void => {
     const view = guideView();
     for (const w of [win, daevWin]) if (w && !w.isDestroyed()) w.webContents.send(DAEVANION_IPC.guide, view);
   };
   ipcMain.on(DAEVANION_IPC.open, () => openDaevanion());
+  let scanBusy = false;
+  ipcMain.on(DAEVANION_IPC.scan, () => {
+    if (scanBusy) return;
+    scanBusy = true;
+    void scanBoard().then((result) => {
+      scanBusy = false;
+      if (!daevWin || daevWin.isDestroyed()) openDaevanion();
+      const target = daevWin;
+      if (!target) return;
+      const send = (): void => target.webContents.send(DAEVANION_IPC.scanned, result);
+      if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send);
+      else send();
+    });
+  });
   ipcMain.handle(DAEVANION_IPC.current, () => guideView());
   ipcMain.handle(DAEVANION_IPC.context, () => ({ cls: engine.selfSnapshot()?.className ?? null }));
   ipcMain.on(DAEVANION_IPC.setGuide, (_e, raw: unknown) => {

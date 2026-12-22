@@ -12,7 +12,8 @@ export function DaevanionGuideOverlay() {
   const [view, setView] = useState<GuideView>({ guide: null, area: null });
   useEffect(() => window.daevanion.onGuide(setView), []);
   const { guide, area } = view;
-  if (!guide || !area || guide.steps.length === 0) return null;
+  // hidden while the board is read from the screen (the screenshot must not see the guide)
+  if (!guide || !area || view.scanning || (guide.steps.length === 0 && guide.remove.length === 0)) return null;
   const box = guideBounds(area, guide.placement);
   const adjust = (change: GuideAdjust) => () => window.daevanion.adjust(change);
   const step = 8;
@@ -33,6 +34,11 @@ export function DaevanionGuideOverlay() {
         <b className="truncate text-[12px]" title={guide.title}>
           {guide.title}
         </b>
+        {guide.remove.length > 0 && (
+          <span className="text-ink-dim">
+            Zdejmij <b className="text-bad">{guide.remove.length}</b>, odblokuj <b className="text-warm">{guide.steps.length}</b>
+          </span>
+        )}
         <span className="text-ink-dim">
           {guide.style === 'steps' ? `Krok ${Math.min(guide.cursor + 1, guide.steps.length)} / ${guide.steps.length}` : `Glifów: ${guide.steps.length}`}
         </span>
@@ -72,7 +78,15 @@ export function DaevanionGuideOverlay() {
             +
           </button>
         </div>
-        <button type="button" className="mt-1 rounded-[5px] bg-row px-2 py-1 font-semibold text-bad ring-1 ring-line hover:bg-line" onClick={() => window.daevanion.setGuide(null)}>
+        <button
+          type="button"
+          className="mt-1 rounded-[5px] bg-row px-2 py-1 font-semibold text-ink ring-1 ring-line hover:bg-line"
+          title="Zrzut ekranu pod przewodnikiem: rozpoznaje odblokowane glify i pokazuje, co zmienić."
+          onClick={() => window.daevanion.scan()}
+        >
+          Odczytaj planszę
+        </button>
+        <button type="button" className="rounded-[5px] bg-row px-2 py-1 font-semibold text-bad ring-1 ring-line hover:bg-line" onClick={() => window.daevanion.setGuide(null)}>
           Ukryj przewodnik
         </button>
       </div>
