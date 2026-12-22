@@ -63,3 +63,37 @@ describe('skill charges', () => {
     expect(chargeState([3000], 1, 10_000)).toEqual({ charges: 0, nextMs: 7000 });
   });
 });
+
+describe('pop-ups of a skill with charges', () => {
+  it('ticks on every use, counts down at none left and says ready when one is back', async () => {
+    const { cdStep, emptyCdState } = await import('../src/renderer/src/components/cdPopups');
+    const { DEFAULT_SETTINGS } = await import('../src/shared/types');
+    const cfg = { ...DEFAULT_SETTINGS.popups, cooldownReady: true, usedHideSec: 1, readyMaxSec: 5 };
+    const AMB = 13_060_000;
+    let st = emptyCdState();
+    const step = (now: number, charges: number, nextMs: number | null) => {
+      const r = cdStep(
+        st,
+        {
+          cooling: charges < 3 ? new Map([[AMB, nextMs ?? 0]]) : new Map(),
+          info: () => ({ name: 'Ambush', icon: null }),
+          wanted: () => true,
+          charges: () => ({ now: charges, max: 3, nextMs }),
+        },
+        cfg,
+        now,
+      );
+      st = r.next;
+      return { line: r.next.popups.find((p) => p.skill === AMB), ready: r.becameReady.length };
+    };
+    step(0, 3, null);
+    expect(step(100, 2, 14_900).line).toMatchObject({ phase: 'used', charges: 2 });
+    expect(step(1500, 2, 13_500).line).toMatchObject({ phase: 'ready', charges: 2, nextAt: 15_000 });
+    expect(step(2000, 1, 13_000).line).toMatchObject({ phase: 'used', charges: 1 });
+    step(2100, 0, 12_900);
+    expect(step(3500, 0, 11_500).line).toMatchObject({ phase: 'countdown', readyAt: 15_000 });
+    const back = step(15_000, 1, 15_000);
+    expect(back.line).toMatchObject({ phase: 'ready', charges: 1 });
+    expect(back.ready).toBe(1);
+  });
+});

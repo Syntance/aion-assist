@@ -73,23 +73,32 @@ export function chargeState(pressesAgo: number[], max: number, cdMs: number): { 
 }
 
 /**
- * The cooldown per charge your presses point to. With N charges a skill can be pressed at most N+1 times within one
- * cooldown, so every run of N+1 presses spans at least one cooldown: the shortest span is the guess (the second
- * shortest with 3+, so one reset does not count). With 1 charge that is the gap between two presses. A run through a
- * cut or reset says nothing and is skipped.
+ * The cooldown per charge your presses point to. With 1 charge: the gap between two presses (second shortest with 3+,
+ * so one reset does not count). With N charges, k presses in a row need at least k-N charges back, so their span is at
+ * least (k-N) cooldowns: the smallest span/(k-N) over every run is the guess. A run through a cut or reset is skipped.
  */
 export function cooldownFromPresses(presses: { at: number; cut: boolean }[], charges: number): number | null {
-  const spans: number[] = [];
-  for (let i = 0; i + charges < presses.length; i++) {
-    const run = presses.slice(i + 1, i + charges + 1);
-    if (run.some((p) => p.cut)) continue;
-    const first = presses[i];
-    const last = presses[i + charges];
-    if (!first || !last) continue;
-    const span = last.at - first.at;
-    if (span >= MIN_COOLDOWN_MS && span <= MAX_COOLDOWN_MS) spans.push(span);
+  if (charges <= 1) {
+    const gaps: number[] = [];
+    for (let i = 1; i < presses.length; i++) {
+      const a = presses[i - 1];
+      const b = presses[i];
+      if (!a || !b || b.cut) continue;
+      const gap = b.at - a.at;
+      if (gap >= MIN_COOLDOWN_MS && gap <= MAX_COOLDOWN_MS) gaps.push(gap);
+    }
+    return cooldownFromGaps(gaps.slice(-GAPS_KEPT));
   }
-  return cooldownFromGaps(spans.slice(-GAPS_KEPT));
+  let best: number | null = null;
+  for (let i = 0; i < presses.length; i++) {
+    for (let j = i + charges; j < presses.length; j++) {
+      if (presses[j]?.cut) break; // runs from i on through this cut say nothing
+      const span = (presses[j]?.at ?? 0) - (presses[i]?.at ?? 0);
+      const per = span / (j - i + 1 - charges);
+      if (per >= MIN_COOLDOWN_MS && per <= MAX_COOLDOWN_MS && (best === null || per < best)) best = per;
+    }
+  }
+  return best === null ? null : Math.round(best);
 }
 
 /** What the settings say about a skill: its charges and a cooldown set by hand (null = learned). */
@@ -102,6 +111,8 @@ export class EffectTracker {
   readonly learned: Record<string, number>;
   /** skill -> { cast at, ends at } of your skills */
   private readonly running = new Map<number, { at: number; ends: number }>();
+  /** skill -> charges of a skill with more than one: how many now and when the next comes back */
+  private readonly charges = new Map<number, { now: number; refillAt: number | null }>();
   /** skill -> your recent presses; cut = the game cut or reset its cooldown just before */
   private readonly presses = new Map<number, { at: number; cut: boolean }[]>();
   /** Skills whose running cooldown the game cut or reset: the next press says nothing about it. */
@@ -113,9 +124,36 @@ export class EffectTracker {
     this.setup = setup;
   }
 
-  /** The cooldown of one charge: set by hand, else learned. */
+  /** Skills whose cooldown or charges the game told us: nothing to guess for them. */
+  private readonly exact = new Set<number>();
+  /** Charges a skill has at most, as the game showed them. */
+  private readonly maxSeen = new Map<number, number>();
+  /** The longest wait for one charge the game showed (= the cooldown of one charge). */
+  private readonly chargeCd = new Map<number, number>();
+
+  /** The cooldown of one charge: set by hand, else what the game said, else learned. */
   private cdFor(skill: number): number | undefined {
-    return this.setup(skill).cdMs ?? this.learned[String(skill)];
+    return this.setup(skill).cdMs ?? this.chargeCd.get(skill) ?? this.learned[String(skill)];
+  }
+
+  /** How many charges a skill has: set by hand, else as many as the game showed. */
+  private maxFor(skill: number): number {
+    const set = this.setup(skill).charges;
+    return set > 1 ? set : Math.max(1, this.maxSeen.get(skill) ?? 1);
+  }
+
+  /** Charges as the game says them now, with the time to the next one. */
+  private setCharges(skill: number, charges: number, nextMs: number | null, now: number): void {
+    this.exact.add(skill);
+    this.maxSeen.set(skill, Math.max(this.maxSeen.get(skill) ?? 1, charges));
+    if (nextMs !== null && nextMs > 0) this.chargeCd.set(skill, Math.max(this.chargeCd.get(skill) ?? 0, nextMs));
+    this.charges.set(skill, { now: charges, refillAt: nextMs !== null && nextMs > 0 ? now + nextMs : null });
+    this.running.delete(skill);
+  }
+
+  /** A charge of your skill came back (the game says how many now and when the next one comes). */
+  chargesChanged(skill: number, charges: number, nextMs: number | null, now: number): void {
+    this.setCharges(skill, charges, nextMs, now);
   }
 
   add(target: number, slot: number, id: number, durationMs: number | null, caster: number, now: number): void {
@@ -149,30 +187,81 @@ export class EffectTracker {
     return out.sort((a, b) => b.start - a.start);
   }
 
-  /** One of your casts: learns the cooldown from the gap since the previous cast of the same skill and starts its timer. */
-  cast(skill: number, now: number): void {
+  /**
+   * One of your presses. With the game's timer (cdMs, or charges and nextMs for a skill with charges) that is used as it
+   * is; without one the cooldown is learned from the gaps between presses.
+   */
+  cast(skill: number, now: number, timer: { cdMs?: number; charges?: number; nextMs?: number } = {}): void {
     const key = String(skill);
-    const list = [...(this.presses.get(skill) ?? []), { at: now, cut: this.cut.delete(skill) }].slice(-(GAPS_KEPT + 6));
+    const list = [...(this.presses.get(skill) ?? []), { at: now, cut: this.cut.delete(skill) }].slice(-24);
     this.presses.set(skill, list);
-    const { charges } = this.setup(skill);
+    if (timer.nextMs !== undefined) {
+      // one used, so it had at least one more than is left
+      this.maxSeen.set(skill, Math.max(this.maxSeen.get(skill) ?? 1, (timer.charges ?? 0) + 1));
+      this.setCharges(skill, timer.charges ?? 0, timer.nextMs, now);
+      return;
+    }
+    if (timer.cdMs !== undefined) {
+      this.exact.add(skill);
+      this.charges.delete(skill);
+      if (timer.cdMs >= MIN_COOLDOWN_MS) {
+        this.learned[key] = timer.cdMs;
+        this.running.set(skill, { at: now, ends: now + (this.setup(skill).cdMs ?? timer.cdMs) });
+      } else this.running.delete(skill); // no cooldown worth a timer
+      return;
+    }
+    if (this.exact.has(skill)) return; // the game's timers are better than any guess
+    const charges = this.maxFor(skill);
     const guess = cooldownFromPresses(list, charges);
     if (guess !== null) {
       // until there are 3 spans a value learned before stays unless a span proves it too long
       const before = this.learned[key];
       const spans = list.length - charges;
-      this.learned[key] = spans >= 3 || before === undefined ? guess : Math.min(before, guess);
+      this.learned[key] = charges > 1 || spans >= 3 || before === undefined ? guess : Math.min(before, guess);
     }
     const cd = this.cdFor(skill);
-    if (charges <= 1 && cd !== undefined && cd >= MIN_COOLDOWN_MS) this.running.set(skill, { at: now, ends: now + cd });
+    if (charges > 1) {
+      // one charge used: it starts coming back now unless one is already on its way
+      const st = this.chargesAt(skill, charges, now);
+      st.now = Math.max(0, st.now - 1);
+      if (st.refillAt === null && cd !== undefined) st.refillAt = now + cd;
+      return;
+    }
+    if (cd !== undefined && cd >= MIN_COOLDOWN_MS) this.running.set(skill, { at: now, ends: now + cd });
+  }
+
+  /** Charges of a skill brought up to now: they come back one at a time, each after the cooldown. */
+  private chargesAt(skill: number, max: number, now: number): { now: number; refillAt: number | null } {
+    let st = this.charges.get(skill);
+    if (!st) this.charges.set(skill, (st = { now: max, refillAt: null }));
+    st.now = Math.min(st.now, max);
+    const cd = this.cdFor(skill);
+    if (cd === undefined || cd < 1000) {
+      // no cooldown known: only what the game said (one charge back at refillAt), nothing after it
+      if (st.refillAt !== null && st.refillAt <= now) {
+        st.now = Math.min(max, st.now + 1);
+        st.refillAt = null;
+      }
+      if (!this.exact.has(skill)) st.refillAt = null;
+      return st;
+    }
+    if (st.now < max && st.refillAt === null) st.refillAt = now + cd; // the cooldown just became known
+    while (st.refillAt !== null && st.refillAt <= now) {
+      st.now += 1;
+      st.refillAt = st.now < max ? st.refillAt + cd : null;
+    }
+    return st;
   }
 
   /** The charges set for a skill changed: what was learned with the old count is wrong now. */
   relearn(skill: number): void {
     const list = this.presses.get(skill) ?? [];
-    const guess = cooldownFromPresses(list, this.setup(skill).charges);
+    if (this.exact.has(skill)) return;
+    const guess = cooldownFromPresses(list, this.maxFor(skill));
     if (guess !== null) this.learned[String(skill)] = guess;
     else delete this.learned[String(skill)];
     this.running.delete(skill);
+    this.charges.delete(skill);
   }
 
   /** The game cut or reset a cooldown: what is left of it now. */
@@ -190,16 +279,18 @@ export class EffectTracker {
   cooldowns(now: number): { skill: number; leftMs: number; totalMs: number; charges?: number; maxCharges?: number }[] {
     const out: { skill: number; leftMs: number; totalMs: number; charges?: number; maxCharges?: number }[] = [];
     // skills with charges: worked out from the presses (the game sends nothing about them)
-    for (const [skill, list] of this.presses) {
-      const { charges: max } = this.setup(skill);
-      if (max <= 1) continue;
+    for (const skill of this.charges.keys()) {
+      const max = this.maxFor(skill);
+      if (max <= 1 && !this.exact.has(skill)) {
+        this.charges.delete(skill);
+        continue;
+      }
       const cd = this.cdFor(skill);
-      if (cd === undefined || cd < MIN_COOLDOWN_MS) continue;
-      const st = chargeState(list.map((p) => now - p.at).filter((ago) => ago < cd * max), max, cd);
-      if (st.nextMs !== null) out.push({ skill, leftMs: st.nextMs, totalMs: cd, charges: st.charges, maxCharges: max });
+      const st = this.chargesAt(skill, max, now);
+      if (st.now < max) out.push({ skill, leftMs: st.refillAt === null ? 0 : st.refillAt - now, totalMs: cd ?? 0, charges: st.now, maxCharges: max });
     }
     for (const [skill, run] of this.running) {
-      if (this.setup(skill).charges > 1) {
+      if (this.charges.has(skill)) {
         this.running.delete(skill);
         continue;
       }

@@ -613,7 +613,7 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
         </Row>
         <CatalogPicker
           title="Śledzone umiejętności i wyprzedzenie"
-          hint="Przy każdej wpisz klawisz z gry (kliknij pole i naciśnij klawisz), a powiadomienie pokaże go obok nazwy. Ustaw też, ile sekund wcześniej ma się pokazać i odliczać (0 = dopiero, gdy gotowa), ile ma ładunków (np. Ambush 2: powiadomienie pokaże ×2, ×1) i, jeśli czas liczy się źle, jej cooldown na sztywno. Nic nie wybrane = każdy śledzony cooldown, bez wyprzedzenia."
+          hint="Przy każdej wpisz klawisz z gry (kliknij pole i naciśnij klawisz), a powiadomienie pokaże go obok nazwy. Ustaw też, ile sekund wcześniej ma się pokazać i odliczać (0 = dopiero, gdy gotowa). Cooldowny i ładunki aplikacja czyta prosto z gry; ładunki i CD ustawiasz tylko, gdyby coś się nie zgadzało. Nic nie wybrane = każdy śledzony cooldown, bez wyprzedzenia."
           kind="skills"
           ordered
           selected={cfg.skillIds}
@@ -665,7 +665,7 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
             <select
               className={`${control} w-[78px]`}
               aria-label={`Ładunki: ${name}`}
-              title="Ładunki (np. Ambush ma 2)"
+              title="Ładunki: auto z gry; ustaw tylko, jeśli się nie zgadzają"
               value={cfg.skillCharges[String(id)] ?? 1}
               onChange={(e) => {
                 const v = Number(e.target.value);
@@ -676,14 +676,14 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
             >
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
-                  {n === 1 ? '1 ładunek' : `${n} ładunki`}
+                  {n === 1 ? 'ładunki: auto' : `${n} ładunki`}
                 </option>
               ))}
             </select>
             <select
               className={`${control} w-[92px]`}
               aria-label={`Cooldown: ${name}`}
-              title="Cooldown: sam liczony z twoich użyć albo wpisany na sztywno"
+              title="Cooldown: auto z gry albo wpisany na sztywno"
               value={cfg.skillCooldown[String(id)] ?? 0}
               onChange={(e) => {
                 const v = Number(e.target.value);

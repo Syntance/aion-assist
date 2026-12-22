@@ -73,7 +73,7 @@ export interface EngineStore {
   maxHp?: Record<string, number>;
   /** Learned cooldown (ms) per skill of yours, from the gaps between your presses. */
   cooldowns?: Record<string, number>;
-  /** 3 = learned from presses only; older ones also counted follow-up hits and were too short, so they are dropped. */
+  /** 4 = the game's own timers; older values were guessed from presses and are dropped once. */
   cooldownsVersion?: number;
   /** The character played last: lets Odyle and max HP come back at startup, before the game names the character again. */
   lastSelf?: string;
@@ -499,9 +499,9 @@ export class Engine {
   private lastDuelEndAt = 0;
 
   constructor(private readonly opts: EngineOptions) {
-    if (opts.store.cooldownsVersion !== 3) {
+    if (opts.store.cooldownsVersion !== 4) {
       opts.store.cooldowns = {};
-      opts.store.cooldownsVersion = 3;
+      opts.store.cooldownsVersion = 4;
     }
     this.effects = new EffectTracker((opts.store.cooldowns ??= {}), opts.skillSetup);
     const last = opts.store.lastSelf;
@@ -918,14 +918,18 @@ export class Engine {
       case 'buffEnd':
         this.effects.remove(ev.target, ev.slots);
         break;
+      case 'skillCharges':
+        this.effects.chargesChanged(baseSkill(ev.skill), ev.charges, ev.nextMs, now);
+        this.dirty = true;
+        break;
       case 'cooldownChange':
         this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
         break;
       case 'cast': {
         // only the press itself: its follow-up hits, clone attacks and passive procs would count one click many times
-        if (ev.actor === this.selfId && isSkillPress(ev.skill) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 500) {
+        if (ev.actor === this.selfId && isSkillPress(ev.skill) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 250) {
           this.lastPress.set(baseSkill(ev.skill), now);
-          this.effects.cast(baseSkill(ev.skill), now);
+          this.effects.cast(baseSkill(ev.skill), now, { cdMs: ev.cdMs, charges: ev.charges, nextMs: ev.nextMs });
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
           if (this.casts.length > 80) this.casts.shift();
           this.dirty = true;

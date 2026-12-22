@@ -76,16 +76,53 @@ function decodeDamage(p: Uint8Array): GameEvent | null {
   };
 }
 
+/**
+ * `<actor V> <flags V> <skill u32> <seq u8> <kind u8> <target V> <place: 16 bytes if kind 2, else 4> <V> <u8 01> <timer>`.
+ * The timer is the game's own cooldown of that press (debug captures 2026-12-21, checked to the millisecond against the
+ * charge packets): flags without 0x08 -> `<cooldown ms V>` (0 = none); with 0x08 (a skill with charges) ->
+ * `<V 0> [<charges left u8> if flags & 0x04] <ms to the next charge V>`.
+ */
 function decodeCast(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const actor = r.varint();
-  r.varint();
+  const flags = r.varint();
   const skill = r.u32();
   if (actor < MIN_ENTITY_ID || skill < 1_000_000 || skill > 99_999_999) return null;
-  // after the skill: <seq u8> <kind u8>; kind 2 = the press itself, 0 = its follow-up hits and effects
-  // (debug captures 2026-11 / 12: Heart Gore 13352450 kind 2, then 13350008 kind 0)
   const kind = p.length > r.pos + 1 ? (p[r.pos + 1] ?? 2) : 2;
-  return { t: 'cast', actor, skill, kind };
+  return { t: 'cast', actor, skill, kind, ...castTimer(r, flags, kind) };
+}
+
+function castTimer(r: Reader, flags: number, kind: number): { cdMs?: number; charges?: number; nextMs?: number } {
+  try {
+    r.u8();
+    r.u8();
+    r.varint();
+    r.skip(kind === 2 ? 16 : 4);
+    r.varint();
+    if (r.u8() !== 0x01) return {};
+    if ((flags & 0x08) === 0) {
+      const cdMs = r.varint();
+      return r.remaining === 0 && cdMs <= 30 * 60_000 ? { cdMs } : {};
+    }
+    if (r.varint() !== 0) return {};
+    const charges = (flags & 0x04) !== 0 ? r.u8() : 0;
+    const nextMs = r.varint();
+    return r.remaining === 0 && charges <= 20 && nextMs <= 30 * 60_000 ? { charges, nextMs } : {};
+  } catch {
+    return {}; // a shorter record: no timer
+  }
+}
+
+/** Charges of your skill changed (one came back): `<flags u8> <skill u32> <charges u8> [<ms to the next V> if flags & 0x02]`. */
+function decodeSkillCharges(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  if (r.remaining < 6) return null;
+  const flags = r.u8();
+  const skill = r.u32();
+  const charges = r.u8();
+  const nextMs = (flags & 0x02) !== 0 && r.remaining > 0 ? r.varint() : null;
+  if (skill < 10_000_000 || skill > 99_999_999 || charges > 20 || (nextMs !== null && nextMs > 30 * 60_000)) return null;
+  return { t: 'skillCharges', skill, charges, nextMs };
 }
 
 /**
@@ -697,6 +734,7 @@ export class PacketDecoder {
     this.table.set(opcodes.buffAdd, decodeBuffAdd);
     this.table.set(opcodes.buffEnd, decodeBuffEnd);
     this.table.set(opcodes.cooldownChange, decodeCooldownChange);
+    this.table.set(opcodes.skillCharges, decodeSkillCharges);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.partyLeftInstance, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.abyssPoints, decodeAbyssPoints);

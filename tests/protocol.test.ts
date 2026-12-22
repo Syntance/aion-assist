@@ -236,6 +236,24 @@ describe('decoders', () => {
     expect(decoder().decode(raw('0238ef4d006fb7b7007700ef4dc34ba243904e0100'))).toMatchObject({ t: 'cast', actor: 9967, kind: 0 });
   });
 
+  it('reads the game own cooldown and charges from a press (debug capture 2026-12-21)', () => {
+    const raw = (h: string) => new Uint8Array(Buffer.from(h.replace(/ /g, ''), 'hex'));
+    // Ambush (3 charges): 2 left, the next in 12.9 s; then 1 left, the next in 7.5 s
+    expect(decoder().decode(raw('0238 9357 0c 3648c700 49 02 fbcf0c 0e5e1643 88bc3c47 a3671f47 00d29046 f37d 01 00 02 e464'))).toMatchObject({ t: 'cast', skill: 13_060_150, charges: 2, nextMs: 12_900 });
+    expect(decoder().decode(raw('0238 9357 0c 3648c700 49 02 fbcf0c 7c8bb442 40103d47 232c1f47 32d89046 f37d 01 00 01 cc3a'))).toMatchObject({ charges: 1, nextMs: 7500 });
+    // Heart Gore, last charge used (no count in the record): none left, the next in 1.7 s
+    expect(decoder().decode(raw('0238 9357 08 02becb00 08 02 fbcf0c 86a886c1 88bc3c47 a3671f47 b2d89046 f37d 01 00 a40d'))).toMatchObject({ charges: 0, nextMs: 1700 });
+    // Illusive Clone (no charges, not aimed): a 51.7 s cooldown
+    const clone = Buffer.alloc(4);
+    clone.writeUInt32LE(13_310_040);
+    expect(decoder().decode(raw(`0238 9357 00 ${clone.toString('hex')} 54 00 9357 0b00ff42 ab9501 01 f49303`))).toMatchObject({ skill: 13_310_040, cdMs: 51_700 });
+    // a filler: no cooldown
+    expect(decoder().decode(raw('0238 9357 00 3a4cc700 ef 02 9357 aac196c2 ae173e47 833f2347 32d89046 f37d 01 00'))).toMatchObject({ cdMs: 0 });
+    // a charge came back: full (3), or 2 with the next in 12.9 s
+    expect(decoder().decode(raw('2238 01 3648c700 03'))).toEqual({ t: 'skillCharges', skill: 13_060_150, charges: 3, nextMs: null });
+    expect(decoder().decode(raw('2238 03 3648c700 02 e464'))).toEqual({ t: 'skillCharges', skill: 13_060_150, charges: 2, nextMs: 12_900 });
+  });
+
   it('decodes live entity HP records (training dummy, debug capture 2026-11-12)', () => {
     // u64 format: current HP 119700, then 58631
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 94 d3 01 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 119_700, max: null });

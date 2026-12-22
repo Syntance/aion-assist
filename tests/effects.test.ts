@@ -130,27 +130,62 @@ describe('skill presses and charges', () => {
   it('learns the cooldown of one charge from runs of presses', async () => {
     const { cooldownFromPresses } = await import('../src/core/engine/effects');
     const at = (...t: number[]) => t.map((x) => ({ at: x * 1000, cut: false }));
-    // 3 charges, 30 s each: three quick presses, then one every 30 s
-    const presses = at(0, 2, 4, 30, 60, 90);
-    // gaps of 2 s (under the 3 s floor) and 26 s, 30 s, 30 s: as one charge the guess would be far too short
-    expect(cooldownFromPresses(presses, 1)).toBe(30_000);
-    expect(cooldownFromPresses(at(0, 2, 4, 10), 1)).toBe(6000);
-    // 4 presses span at least one cooldown: 0..30 = 30 s, 2..60 = 58 s, 4..90 = 86 s -> second shortest of 3 = 58 s
-    expect(cooldownFromPresses(presses, 3)).toBe(58_000);
+    // 1 charge: the gaps (the 2 s ones are under the floor)
+    expect(cooldownFromPresses(at(0, 2, 4, 30, 60, 90), 1)).toBe(30_000);
+    // Ambush, 3 charges of 15 s: three quick, then one as each comes back -> 6 presses from 0 to 30 s need 3 back
+    expect(cooldownFromPresses(at(0, 1, 2, 15, 30), 3)).toBe(15_000);
+    expect(cooldownFromPresses(at(0, 1, 2, 15, 30, 45, 60), 3)).toBe(15_000);
+    // never used up: nothing proves a cooldown
+    expect(cooldownFromPresses(at(0, 30, 60), 3)).toBeNull();
   });
 
   it('counts charges down and back up for a skill with charges', async () => {
     const { EffectTracker } = await import('../src/core/engine/effects');
-    const t = new EffectTracker({}, (skill) => ({ charges: skill === 13_060_000 ? 3 : 1, cdMs: skill === 13_060_000 ? 20_000 : null }));
+    const t = new EffectTracker({}, (skill) => ({ charges: skill === 13_060_000 ? 3 : 1, cdMs: skill === 13_060_000 ? 15_000 : null }));
+    const amb = (now: number) => t.cooldowns(now).find((c) => c.skill === 13_060_000);
     t.cast(13_060_000, 0);
-    let cd = t.cooldowns(1000).find((c) => c.skill === 13_060_000);
-    expect(cd).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 19_000 });
+    expect(amb(1000)).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 14_000 });
     t.cast(13_060_000, 2000);
     t.cast(13_060_000, 4000);
-    cd = t.cooldowns(5000).find((c) => c.skill === 13_060_000);
-    expect(cd).toMatchObject({ charges: 0, leftMs: 15_000 }); // the first one comes back at 20 s
-    cd = t.cooldowns(21_000).find((c) => c.skill === 13_060_000);
-    expect(cd).toMatchObject({ charges: 1, leftMs: 19_000 }); // the next at 40 s
-    expect(t.cooldowns(61_000).find((c) => c.skill === 13_060_000)).toBeUndefined(); // full again
+    expect(amb(5000)).toMatchObject({ charges: 0, leftMs: 10_000 }); // the first one comes back at 15 s
+    expect(amb(16_000)).toMatchObject({ charges: 1, leftMs: 14_000 }); // the next at 30 s
+    t.cast(13_060_000, 17_000); // used the one that came back
+    expect(amb(18_000)).toMatchObject({ charges: 0, leftMs: 12_000 }); // the refill keeps running
+    expect(amb(46_000)).toMatchObject({ charges: 2, leftMs: 14_000 });
+    expect(amb(61_000)).toBeUndefined(); // full again
+    // a long fight: charges never drift, however many presses
+    for (let i = 0; i < 40; i++) t.cast(13_060_000, 100_000 + i * 15_000);
+    expect(amb(100_000 + 39 * 15_000 + 1)).toMatchObject({ charges: 2 });
+  });
+
+});
+
+describe('cooldowns and charges from the game', () => {
+  it('uses the cooldown the game sends with a press', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    t.cast(13_310_000, 0, { cdMs: 51_700 }); // Illusive Clone
+    expect(t.cooldowns(1000)).toEqual([{ skill: 13_310_000, leftMs: 50_700, totalMs: 51_700 }]);
+    t.cast(13_010_000, 0, { cdMs: 0 }); // a filler: nothing to show
+    expect(t.cooldowns(1000).map((c) => c.skill)).toEqual([13_310_000]);
+  });
+
+  it('follows the charges the game sends (Ambush, 3 of 12.9 s)', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({});
+    const amb = (now: number) => t.cooldowns(now).find((c) => c.skill === 13_060_000);
+    t.cast(13_060_000, 7450, { charges: 2, nextMs: 12_900 });
+    expect(amb(8000)).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 12_350 });
+    t.chargesChanged(13_060_000, 3, null, 20_350); // full again
+    expect(amb(20_400)).toBeUndefined();
+    t.cast(13_060_000, 26_950, { charges: 2, nextMs: 12_900 });
+    t.cast(13_060_000, 32_350, { charges: 1, nextMs: 7500 });
+    expect(amb(33_000)).toMatchObject({ charges: 1, leftMs: 6850 });
+    t.chargesChanged(13_060_000, 2, 12_900, 39_850);
+    expect(amb(40_000)).toMatchObject({ charges: 2, leftMs: 12_750 });
+    // the last one used: none left until the next comes back
+    t.cast(13_060_000, 41_000, { charges: 1, nextMs: 11_750 });
+    t.cast(13_060_000, 42_000, { charges: 0, nextMs: 10_750 });
+    expect(amb(43_000)).toMatchObject({ charges: 0, leftMs: 9750 });
   });
 });

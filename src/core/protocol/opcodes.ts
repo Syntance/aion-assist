@@ -35,6 +35,7 @@ export const OPCODE_NAMES = [
   'buffAdd',
   'buffEnd',
   'cooldownChange',
+  'skillCharges',
 ] as const;
 
 export type OpcodeName = (typeof OPCODE_NAMES)[number];
@@ -55,6 +56,8 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   buffEnd: 0x2c38,
   /** A cooldown cut or reset: skill and the time left. */
   cooldownChange: 0x4738,
+  /** A charge of your skill came back: `<flags u8> <skill u32> <charges u8> [<ms V>]` (debug capture 2026-12-21). */
+  skillCharges: 0x2238,
   /** The party finder list: every listed party, each laid out like a roster (yours included, before the roster itself comes). */
   partyList: 0x0197,
   partyLeftWorld: 0x1392,
