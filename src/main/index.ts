@@ -156,6 +156,8 @@ function main(): void {
     const info = skillInfo(skill);
     return { name: names.get().skills[String(skill)] ?? info.name, icon: info.icon };
   };
+  /** Effects never shown as buffs: the dodge roll (all its variants) is only noise there. */
+  const HIDDEN_BUFF = /^Dodge\b/;
   /** Buff and cooldown names and icons: a name you gave the effect id wins, else the game data, else the skill it comes from. */
   const withEffectNames = (e: EffectsSnapshot): EffectsSnapshot => {
     const skills = names.get().skills;
@@ -164,12 +166,13 @@ function main(): void {
       const own = skills[String(b.id)] ?? (b.skill !== null ? skills[String(b.skill)] : undefined);
       return { ...b, key: info.key, name: skills[String(b.id)] ?? info.name ?? own ?? null, icon: info.icon, kind: info.kind };
     };
+    const shown = (list: BuffView[]): BuffView[] => list.map(buff).filter((b) => !(b.name && HIDDEN_BUFF.test(b.name)));
     return {
-      self: e.self.map(buff),
-      party: e.party.map((p) => ({ ...p, buffs: p.buffs.map(buff) })),
+      self: shown(e.self),
+      party: e.party.map((p) => ({ ...p, buffs: shown(p.buffs) })),
       partyHp: e.partyHp,
       casts: e.casts.map((c) => ({ ...c, ...skillView(c.skill) })),
-      target: e.target.map(buff),
+      target: shown(e.target),
       cooldowns: e.cooldowns.map((c) => ({ ...c, ...skillView(c.skill) })),
       known: e.known.map((k) => ({ ...k, ...skillView(k.skill) })),
     };
