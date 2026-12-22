@@ -95,5 +95,12 @@ describe('pop-ups of a skill with charges', () => {
     const back = step(15_000, 1, 15_000);
     expect(back.line).toMatchObject({ phase: 'ready', charges: 1, name: 'Ambush' });
     expect(back.ready).toBe(1);
+    // full again and left unused: the line goes after readyMaxSec (5 s) and does not come back by itself
+    step(28_000, 3, null);
+    expect(step(34_000, 3, null).line).toBeUndefined();
+    expect(step(35_000, 3, null).line).toBeUndefined();
+    expect(step(60_000, 3, null).line).toBeUndefined();
+    // used again: a tick
+    expect(step(61_000, 2, 12_900).line).toMatchObject({ phase: 'used', charges: 2 });
   });
 });

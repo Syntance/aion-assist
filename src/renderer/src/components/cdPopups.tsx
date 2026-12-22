@@ -102,7 +102,10 @@ export function cdStep(prev: CdState, input: CdInput, cfg: PopupSettings, now: n
         out.push({ ...(p ?? make(skill, 'countdown', now)), ...extra, phase: 'countdown', readyAt: nextAt ?? now });
         continue;
       }
-      const fresh = !p || p.phase !== 'ready' || c.now > before;
+      const rising = c.now > before;
+      // no line and nothing changed: it left (unused for a while) and stays gone until a charge is used or comes back
+      if (!p && !rising) continue;
+      const fresh = rising || !p || p.phase !== 'ready';
       const ready: CdPopup = fresh ? { ...(p ?? make(skill, 'ready', now)), ...extra, phase: 'ready', readyAt: now, since: now } : { ...p, ...extra };
       if (fresh && before === 0) becameReady.push(ready);
       // full and unused for a while: it leaves like any ready line
