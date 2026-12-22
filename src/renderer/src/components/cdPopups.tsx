@@ -155,7 +155,7 @@ export function cdStep(prev: CdState, input: CdInput, cfg: PopupSettings, now: n
       if (c) seen.set(skill, c.now);
     }
   }
-  return { next: { popups: out.slice(-cfg.maxShown * 2), cooling: new Set(input.cooling.keys()), primed: true, seq, charges: seen }, becameReady };
+  return { next: { popups: out.slice(-cfg.cdMaxShown * 2), cooling: new Set(input.cooling.keys()), primed: true, seq, charges: seen }, becameReady };
 }
 
 /** Which skills raise pop-ups: the ones picked here, else every tracked cooldown (as the cooldown bar). */
@@ -308,7 +308,7 @@ export function CdPopupsFloater({ snap, popups }: { snap: OverlaySnapshot; popup
   const editMode = !preview && (snap.editMode || snap.altMode);
   const cfg = snap.settings.popups;
   const now = Date.now();
-  const list = popups.length > 0 ? popups.slice(-cfg.maxShown) : editMode || preview ? SAMPLE(now).slice(0, cfg.maxShown) : [];
+  const list = popups.length > 0 ? popups.slice(-cfg.cdMaxShown) : editMode || preview ? SAMPLE(now).slice(0, cfg.cdMaxShown) : [];
   if (list.length === 0) return null;
   return (
     <Panel id="cdPopups" title="Powiadomienia o cooldownach" layout={snap.settings.panels.cdPopups} editMode={editMode} bare>

@@ -701,6 +701,15 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
             </>
           )}
         />
+        <Row title="Ile naraz" hint="Najwięcej powiadomień o cooldownach na ekranie jednocześnie.">
+          <select className={`${control} w-24`} aria-label="Najwięcej powiadomień o cooldownach naraz" value={cfg.cdMaxShown} onChange={(e) => set({ cdMaxShown: Number(e.target.value) })}>
+            {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </Row>
         <Row title="Po użyciu znika po" hint="Tyle widać zielony ✓, zanim okienko zniknie.">
           <select className={`${control} w-24`} aria-label="Czas widoczności ptaszka po użyciu" value={cfg.usedHideSec} onChange={(e) => set({ usedHideSec: Number(e.target.value) })}>
             {[0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3].map((n) => (
