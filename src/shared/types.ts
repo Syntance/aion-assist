@@ -893,6 +893,9 @@ export interface CooldownView {
   icon: string | null;
   leftMs: number;
   totalMs: number;
+  /** For a skill with charges: how many are ready now and how many it has. */
+  charges?: number;
+  maxCharges?: number;
 }
 
 export interface EffectsSnapshot {

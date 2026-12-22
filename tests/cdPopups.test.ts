@@ -48,7 +48,7 @@ describe('cooldown pop-ups', () => {
 describe('skill charges', () => {
   // import here to keep the file's head as it is
   it('takes a charge per cast and gives them back one at a time', async () => {
-    const { chargeState } = await import('../src/renderer/src/components/cdPopups');
+    const { chargeState } = await import('../src/core/engine/effects');
     // Ambush: 2 charges, 20 s each
     expect(chargeState([], 2, 20_000)).toEqual({ charges: 2, nextMs: null });
     // used once 5 s ago: 1 left, the other back in 15 s

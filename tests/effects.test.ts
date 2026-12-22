@@ -115,3 +115,42 @@ describe('NPC and summon spawn record (0x4136)', () => {
     expect(decoder().decode(hex('4136 869701 0D20 00 29BA2C00 0000020000'))).toMatchObject({ t: 'npc', id: 19334, code: 2931241 });
   });
 });
+
+describe('skill presses and charges', () => {
+  it('tells a press from follow-up hits, clone attacks and passive procs', async () => {
+    const { isSkillPress } = await import('../src/core/engine/effects');
+    expect(isSkillPress(13_310_040)).toBe(true); // Illusive Clone pressed
+    expect(isSkillPress(13_310_047)).toBe(false); // the clone hitting
+    expect(isSkillPress(13_352_450)).toBe(true); // Heart Gore
+    expect(isSkillPress(13_350_008)).toBe(false);
+    expect(isSkillPress(13_000_101)).toBe(false); // second hit of the basic combo
+    expect(isSkillPress(13_720_010)).toBe(false); // passive proc
+  });
+
+  it('learns the cooldown of one charge from runs of presses', async () => {
+    const { cooldownFromPresses } = await import('../src/core/engine/effects');
+    const at = (...t: number[]) => t.map((x) => ({ at: x * 1000, cut: false }));
+    // 3 charges, 30 s each: three quick presses, then one every 30 s
+    const presses = at(0, 2, 4, 30, 60, 90);
+    // gaps of 2 s (under the 3 s floor) and 26 s, 30 s, 30 s: as one charge the guess would be far too short
+    expect(cooldownFromPresses(presses, 1)).toBe(30_000);
+    expect(cooldownFromPresses(at(0, 2, 4, 10), 1)).toBe(6000);
+    // 4 presses span at least one cooldown: 0..30 = 30 s, 2..60 = 58 s, 4..90 = 86 s -> second shortest of 3 = 58 s
+    expect(cooldownFromPresses(presses, 3)).toBe(58_000);
+  });
+
+  it('counts charges down and back up for a skill with charges', async () => {
+    const { EffectTracker } = await import('../src/core/engine/effects');
+    const t = new EffectTracker({}, (skill) => ({ charges: skill === 13_060_000 ? 3 : 1, cdMs: skill === 13_060_000 ? 20_000 : null }));
+    t.cast(13_060_000, 0);
+    let cd = t.cooldowns(1000).find((c) => c.skill === 13_060_000);
+    expect(cd).toMatchObject({ charges: 2, maxCharges: 3, leftMs: 19_000 });
+    t.cast(13_060_000, 2000);
+    t.cast(13_060_000, 4000);
+    cd = t.cooldowns(5000).find((c) => c.skill === 13_060_000);
+    expect(cd).toMatchObject({ charges: 0, leftMs: 15_000 }); // the first one comes back at 20 s
+    cd = t.cooldowns(21_000).find((c) => c.skill === 13_060_000);
+    expect(cd).toMatchObject({ charges: 1, leftMs: 19_000 }); // the next at 40 s
+    expect(t.cooldowns(61_000).find((c) => c.skill === 13_060_000)).toBeUndefined(); // full again
+  });
+});

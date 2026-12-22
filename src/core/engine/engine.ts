@@ -2,7 +2,7 @@ import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
 import { dpsSeconds } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
-import { baseSkill, buffSkill, EffectTracker } from './effects';
+import { baseSkill, buffSkill, EffectTracker, isSkillPress, type SkillSetup } from './effects';
 import {
   classFromCode,
   classFromSkill,
@@ -73,7 +73,7 @@ export interface EngineStore {
   maxHp?: Record<string, number>;
   /** Learned cooldown (ms) per skill of yours, from the gaps between your presses. */
   cooldowns?: Record<string, number>;
-  /** 2 = learned from presses only; older ones also counted follow-up hits and were too short, so they are dropped. */
+  /** 3 = learned from presses only; older ones also counted follow-up hits and were too short, so they are dropped. */
   cooldownsVersion?: number;
   /** The character played last: lets Odyle and max HP come back at startup, before the game names the character again. */
   lastSelf?: string;
@@ -107,6 +107,8 @@ export interface EngineContext {
 export interface EngineOptions {
   store: EngineStore;
   fightIdleMs: () => number;
+  /** Charges and a hand-set cooldown per skill of yours (from the settings). */
+  skillSetup?: SkillSetup;
   /** Silence after which a player fight (PvP window) is over and the next hit starts a new one; default 20 s. */
   pvpIdleMs?: () => number;
   /** History keeps only boss fights (high-HP targets), never regular mobs. */
@@ -423,6 +425,8 @@ export class Engine {
   private readonly effects: EffectTracker;
   /** Your last skill uses (for the used-skills floater). */
   private readonly casts: { id: number; skill: number; at: number }[] = [];
+  /** Last press per skill base: a press sends a record or two at once, counted once. */
+  private readonly lastPress = new Map<number, number>();
   private castSeq = 0;
   /** Player records and the roster as received, kept so a restart can restore them (see EngineContext). */
   private readonly playerRecords = new Map<number, Extract<GameEvent, { t: 'player' }>>();
@@ -495,11 +499,11 @@ export class Engine {
   private lastDuelEndAt = 0;
 
   constructor(private readonly opts: EngineOptions) {
-    if (opts.store.cooldownsVersion !== 2) {
+    if (opts.store.cooldownsVersion !== 3) {
       opts.store.cooldowns = {};
-      opts.store.cooldownsVersion = 2;
+      opts.store.cooldownsVersion = 3;
     }
-    this.effects = new EffectTracker((opts.store.cooldowns ??= {}));
+    this.effects = new EffectTracker((opts.store.cooldowns ??= {}), opts.skillSetup);
     const last = opts.store.lastSelf;
     if (last) {
       this.restoreOdyle(last);
@@ -918,8 +922,9 @@ export class Engine {
         this.effects.cooldownLeft(baseSkill(ev.skill), ev.leftMs, now);
         break;
       case 'cast': {
-        // only the press itself (kind 2): its follow-up hits and effects (kind 0) would count one click many times
-        if (ev.actor === this.selfId && ev.kind !== 0) {
+        // only the press itself: its follow-up hits, clone attacks and passive procs would count one click many times
+        if (ev.actor === this.selfId && isSkillPress(ev.skill) && now - (this.lastPress.get(baseSkill(ev.skill)) ?? -Infinity) >= 500) {
+          this.lastPress.set(baseSkill(ev.skill), now);
           this.effects.cast(baseSkill(ev.skill), now);
           this.casts.push({ id: ++this.castSeq, skill: ev.skill, at: now });
           if (this.casts.length > 80) this.casts.shift();
@@ -1668,6 +1673,12 @@ export class Engine {
   }
 
   /** Buffs on you, your party and the boss you hit, plus your cooldowns. Names are filled in by the caller (the name dictionary lives there). */
+  /** The charges set for a skill changed: learn its cooldown again with the new count. */
+  relearnSkill(skill: number): void {
+    this.effects.relearn(baseSkill(skill));
+    this.dirty = true;
+  }
+
   effectsSnapshot(now: number): EffectsSnapshot {
     const view = (target: number): BuffView[] => {
       const out = new Map<number, BuffView>();

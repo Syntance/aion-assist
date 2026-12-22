@@ -52,29 +52,6 @@ export interface CdInput {
   charges?: (skill: number) => { now: number; max: number } | null;
 }
 
-/**
- * Charges from your casts: every cast takes one, and they come back one at a time, each after the cooldown. Casts
- * are how long ago they were (ms); before the first one seen the skill is taken as full. nextMs = time to the next
- * charge (null = full).
- */
-export function chargeState(castsAgo: number[], max: number, cdMs: number): { charges: number; nextMs: number | null } {
-  let charges = max;
-  let refill: number | null = null; // when the charge being refilled comes back, in "ms ago" (counts down to 0 = now)
-  const advance = (at: number): void => {
-    while (refill !== null && at <= refill) {
-      charges = Math.min(max, charges + 1);
-      refill = charges < max ? refill - cdMs : null;
-    }
-  };
-  for (const ago of [...castsAgo].sort((a, b) => b - a)) {
-    advance(ago);
-    charges = Math.max(0, charges - 1);
-    if (refill === null) refill = ago - cdMs;
-  }
-  advance(0);
-  return { charges, nextMs: refill === null ? null : -refill };
-}
-
 export const leadMs = (cfg: PopupSettings, skill: number): number => (cfg.skillLead[String(skill)] ?? 0) * 1000;
 
 /** One step: new countdowns, skills that became ready, skills used again, and pop-ups that are done. */
@@ -144,7 +121,6 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
   const state = useRef<CdState>(emptyCdState());
   const [list, setList] = useState<CdPopup[]>([]);
   const snapRef = useRef(snap);
-  const got = useRef<{ casts: OverlaySnapshot['effects']['casts'] | null; at: number }>({ casts: null, at: 0 });
   snapRef.current = snap;
   const step = (): void => {
     const s = snapRef.current;
@@ -152,27 +128,19 @@ export function useCdPopups(snap: OverlaySnapshot | null): CdPopup[] {
     const cfg = s.settings.popups;
     const now = Date.now();
     const cooling = new Map<number, number>();
+    const charges = new Map<number, { now: number; max: number }>();
+    for (const [skill, max] of Object.entries(cfg.skillCharges)) if (max > 1) charges.set(Number(skill), { now: max, max });
     for (const c of s.effects.cooldowns) {
       const base = skillBase(c.skill);
+      // a skill with charges left is usable: only the last one used puts it on cooldown
+      if (c.maxCharges !== undefined && c.charges !== undefined) {
+        charges.set(base, { now: c.charges, max: c.maxCharges });
+        if (c.charges > 0) continue;
+      }
       cooling.set(base, Math.min(cooling.get(base) ?? Infinity, c.leftMs));
     }
     const known = new Map(s.effects.known.map((k) => [skillBase(k.skill), k]));
     const names = new Map(s.effects.cooldowns.map((c) => [skillBase(c.skill), c]));
-    // skills with charges or a cooldown set by hand: worked out from your casts instead of the learned timer
-    if (got.current.casts !== s.effects.casts) got.current = { casts: s.effects.casts, at: now };
-    const late = now - got.current.at;
-    const charges = new Map<number, { now: number; max: number }>();
-    const manual = new Set([...Object.keys(cfg.skillCharges), ...Object.keys(cfg.skillCooldown)].map(Number));
-    for (const skill of manual) {
-      const max = cfg.skillCharges[String(skill)] ?? 1;
-      const cdMs = (cfg.skillCooldown[String(skill)] ?? 0) * 1000 || (known.get(skill)?.cooldownMs ?? 0);
-      if (cdMs <= 0) continue;
-      const ago = s.effects.casts.filter((c) => skillBase(c.skill) === skill).map((c) => c.agoMs + late);
-      const st = chargeState(ago, max, cdMs);
-      if (st.charges === 0 && st.nextMs !== null) cooling.set(skill, st.nextMs);
-      else cooling.delete(skill);
-      if (max > 1) charges.set(skill, { now: st.charges, max });
-    }
     const { next, becameReady } = cdStep(
       state.current,
       {
