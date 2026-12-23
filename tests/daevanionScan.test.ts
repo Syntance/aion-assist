@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardChanges, cellScore, classifyOwned, type CellSample } from '../src/shared/daevanion/scan';
+import { boardChanges, cellScore, classifyOwned, fitGrid, type CellSample } from '../src/shared/daevanion/scan';
 import { boardsFor } from '../src/shared/daevanion/boards';
 import { emptyProfile, emptyScope, rebuildInput, scopeOf, withScannedOwned } from '../src/shared/daevanion/planner';
 
@@ -62,5 +62,33 @@ describe('reading the Daevanion board from the screen', () => {
     const input = rebuildInput(scope, { ...emptyScope(), budget: 10 }, profile);
     expect(input.budget).toBe(10 + cost);
     expect([...(input.owned ?? [])]).toEqual([]);
+  });
+});
+
+describe('snapping the grid onto the glyphs', () => {
+  it('finds the real grid when the hand-placed one is 5 % too big and shifted', () => {
+    // a picture of a 15×15 board: 40 px squares from (100, 60), glyphs 28 px wide, every other one lit
+    const real = { x: 100, y: 60, cell: 40 };
+    const w = 800;
+    const h = 720;
+    const bmp = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) bmp.set([30, 22, 18, 255], i * 4); // dark background
+    const cells: [number, number, number][] = [];
+    let id = 1;
+    for (let row = 1; row <= 15; row++)
+      for (let col = 1; col <= 15; col++) {
+        if ((row * 31 + col * 17) % 10 < 3) continue; // gaps between glyphs, as on the real boards
+        cells.push([id++, row, col]);
+        const lit = ((row * 7919 + col * 104729) % 13) < 5; // an uneven pattern, like a real board
+        const cx = real.x + (col - 0.5) * real.cell;
+        const cy = real.y + (row - 0.5) * real.cell;
+        for (let y = Math.round(cy - 14); y < cy + 14; y++)
+          for (let x = Math.round(cx - 14); x < cx + 14; x++) bmp.set(lit ? [40, 170, 240, 255] : [70, 70, 70, 255], (y * w + x) * 4);
+      }
+    const hand = { x: real.x - 25, y: real.y + 9, cell: real.cell * 1.05 };
+    const fit = fitGrid(bmp, w, h, cells, hand);
+    expect(Math.abs(fit.cell - real.cell)).toBeLessThan(0.8);
+    expect(Math.abs(fit.x - real.x)).toBeLessThan(6);
+    expect(Math.abs(fit.y - real.y)).toBeLessThan(6);
   });
 });

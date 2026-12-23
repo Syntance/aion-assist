@@ -8,8 +8,8 @@ import { buildDetail, Engine, isWorldNpc } from '@core/engine/engine';
 import type { CaptureToMain, MainToCapture } from '@shared/captureMessages';
 import { IPC } from '@shared/ipc';
 import { DAEVANION_IPC } from '@shared/daevanion/ipc';
-import { adjustGuide, CELL, guideAdjustSchema, guideBounds, guideSchema, type DaevanionGuide, type GuideView, type ScanResult } from '@shared/daevanion/guide';
-import { cellScore, classifyOwned } from '@shared/daevanion/scan';
+import { adjustGuide, guideAdjustSchema, guideBounds, guideSchema, placementFor, type DaevanionGuide, type GuideView, type ScanResult } from '@shared/daevanion/guide';
+import { cellScore, classifyOwned, fitGrid } from '@shared/daevanion/scan';
 import {
   hitRectsSchema,
   kdaActionSchema,
@@ -383,38 +383,45 @@ function main(): void {
   const scanBoard = async (): Promise<ScanResult> => {
     const guide = daevGuide;
     const view = guideView();
-    if (!guide || !view.area || !win || win.isDestroyed()) return { title: guide?.title ?? '', owned: [], sure: false, error: 'Najpierw pokaż przewodnik i dopasuj go do planszy w grze.' };
+    if (!guide || !view.area || !win || win.isDestroyed()) return { title: guide?.title ?? '', owned: [], sure: false, placement: null, error: 'Najpierw pokaż przewodnik i dopasuj go do planszy w grze.' };
+    const area = view.area;
     const wb = win.getBounds();
-    const box = guideBounds(view.area, guide.placement);
+    const box = guideBounds(area, guide.placement);
     const boardDip = { x: wb.x + box.x, y: wb.y + box.y, width: box.w, height: box.h };
     const display = screen.getDisplayMatching({ x: Math.round(boardDip.x), y: Math.round(boardDip.y), width: Math.round(boardDip.width), height: Math.round(boardDip.height) });
     daevScanning = true;
     pushGuide();
+    // the optimizer window must not cover the board on the screenshot
+    const optimizer = daevWin && !daevWin.isDestroyed() && daevWin.isVisible() && !daevWin.isMinimized() ? daevWin : null;
+    optimizer?.hide();
     try {
-      await new Promise((r) => setTimeout(r, 250)); // let the overlay repaint without the guide
+      await new Promise((r) => setTimeout(r, 350)); // let the screen repaint without the guide and the window
       const scale = display.scaleFactor;
       const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) };
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
       const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-      if (!source || source.thumbnail.isEmpty()) return { title: guide.title, owned: [], sure: false, error: 'Nie udało się zrobić zrzutu ekranu.' };
+      if (!source || source.thumbnail.isEmpty()) return { title: guide.title, owned: [], sure: false, placement: null, error: 'Nie udało się zrobić zrzutu ekranu.' };
       const shot = source.thumbnail;
       const { width, height } = shot.getSize();
       const k = width / display.bounds.width; // thumbnail pixels per DIP
-      const bx = (boardDip.x - display.bounds.x) * k;
-      const by = (boardDip.y - display.bounds.y) * k;
-      const cellPx = (boardDip.width / 15) * k;
       const bitmap = shot.toBitmap();
-      const half = cellPx * (22 / CELL); // the middle of the glyph, inside its frame
-      const samples = guide.cells.map(([id, row, col]) => ({ id, row, col, score: cellScore(bitmap, width, height, bx + (col - 0.5) * cellPx, by + (row - 0.5) * cellPx, half) }));
+      const hand = { x: (boardDip.x - display.bounds.x) * k, y: (boardDip.y - display.bounds.y) * k, cell: (boardDip.width / 15) * k };
+      const grid = fitGrid(bitmap, width, height, guide.cells, hand);
+      const half = grid.cell * 0.26; // the middle of the glyph, inside its frame
+      const samples = guide.cells.map(([id, row, col]) => ({ id, row, col, score: cellScore(bitmap, width, height, grid.x + (col - 0.5) * grid.cell, grid.y + (row - 0.5) * grid.cell, half) }));
       const out = classifyOwned(samples, guide.start);
-      log.info(`daevanion scan ${guide.title}: ${out.owned.length} owned, sure=${out.sure}`);
-      return { title: guide.title, owned: out.owned, sure: out.sure, error: null };
+      // move the guide onto the glyphs it was snapped to
+      const placement = placementFor(area, { x: grid.x / k + display.bounds.x - wb.x, y: grid.y / k + display.bounds.y - wb.y, w: (grid.cell * 15) / k });
+      if (daevGuide === guide) daevGuide = { ...guide, placement };
+      log.info(`daevanion scan ${guide.title}: ${out.owned.length} owned, sure=${out.sure}, grid ${JSON.stringify(hand)} -> ${JSON.stringify(grid)}`);
+      return { title: guide.title, owned: out.owned, sure: out.sure, placement, error: null };
     } catch (err) {
       log.warn(`daevanion scan failed: ${String(err)}`);
-      return { title: guide.title, owned: [], sure: false, error: 'Odczyt ekranu się nie udał.' };
+      return { title: guide.title, owned: [], sure: false, placement: null, error: 'Odczyt ekranu się nie udał.' };
     } finally {
       daevScanning = false;
       pushGuide();
+      optimizer?.showInactive();
     }
   };
   const pushGuide = (): void => {

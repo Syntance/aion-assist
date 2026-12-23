@@ -237,7 +237,7 @@ export function DaevanionApp() {
   };
 
   /** What to change on one board: the unlocked glyphs against the best build for the same points, drawn in game. */
-  const showChanges = (target: DaevanionBoard, withOwned: DaevanionProfile) => {
+  const showChanges = (target: DaevanionBoard, withOwned: DaevanionProfile, placement?: DaevanionGuide['placement']) => {
     const targetScope = scopeOf(boards, target, withOwned);
     const targetSettings = withOwned.scopes[targetScope.key] ?? emptyScope();
     const owned = target.nodes.filter((n) => markOf(withOwned, n.id) === 'owned').map((n) => n.id);
@@ -260,7 +260,7 @@ export function DaevanionApp() {
       setMessage(`Zmiany na ${boardName(target)}: zdejmij ${diff.remove.length} (czerwone ✕), odblokuj ${diff.add.length} (złote). Przewodnik pokazuje je w grze.`);
       const adds = best.filter((id) => !owned.includes(id));
       const guide = buildGuide(target, null, state.guideStyle === 'steps' ? 'steps' : 'numbers');
-      window.daevanion.setGuide({ ...guide, steps: adds, owned: diff.keep, remove: diff.remove, cursor: 0 });
+      window.daevanion.setGuide({ ...guide, steps: adds, owned: diff.keep, remove: diff.remove, cursor: 0, placement: placement ?? guide.placement });
     });
   };
 
@@ -277,7 +277,7 @@ export function DaevanionApp() {
     const target = boards.find((b) => boardName(b) === r.title) ?? board;
     const next = withScannedOwned(profile, target, r.owned);
     setProfile(() => next);
-    showChanges(target, next);
+    showChanges(target, next, r.placement ?? undefined);
   };
   const scannedRef = useRef(onScanned);
   scannedRef.current = onScanned;

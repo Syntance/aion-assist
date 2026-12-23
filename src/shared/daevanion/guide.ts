@@ -44,6 +44,8 @@ export interface ScanResult {
   title: string;
   owned: number[];
   sure: boolean;
+  /** Where the guide was snapped onto the glyphs (null: left as it was). */
+  placement: z.infer<typeof placementSchema> | null;
   /** Why nothing could be read (no guide shown, no picture). */
   error: string | null;
 }
@@ -72,6 +74,19 @@ export function guideBounds(area: GuideArea, placement: z.infer<typeof placement
     y: area.y + area.h / 2 + (placement.y + OFFSET_Y) * unit - size / 2,
     w: size,
     h: size,
+  };
+}
+
+/** The placement that puts the board at this box (the inverse of guideBounds), kept in range. */
+export function placementFor(area: GuideArea, box: { x: number; y: number; w: number }): z.infer<typeof placementSchema> {
+  const unit = Math.min(area.w / 2560, area.h / 1440);
+  const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+  const zoom = clamp(Math.round((box.w / (BOARD_SIZE * unit)) * 1000) / 1000, 0.35, 2.5);
+  const size = BOARD_SIZE * unit * zoom;
+  return {
+    x: clamp(Math.round((box.x + size / 2 - area.x - area.w / 2) / unit - OFFSET_X), -2200, 2200),
+    y: clamp(Math.round((box.y + size / 2 - area.y - area.h / 2) / unit - OFFSET_Y), -1300, 1300),
+    zoom,
   };
 }
 
