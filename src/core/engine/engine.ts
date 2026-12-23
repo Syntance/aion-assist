@@ -729,6 +729,8 @@ export class Engine {
         if (!me) break;
         const mine = ev.parties.find((p) => p.members.some((m) => m.name === me));
         if (!mine) break;
+        // the party finder is open with your party in it: that is a lobby again (after a dungeon, a fight or a load)
+        if (this.lobby) this.lobby.dismissed = false;
         const known = this.lastParty?.members.map((m) => m.name).sort().join('|');
         if (known === mine.members.map((m) => m.name).sort().join('|')) break;
         this.apply({ t: 'party', ...mine }, now);
@@ -752,6 +754,7 @@ export class Engine {
               if (before !== m.ready) reset = true; // someone (un)readied: we are in a lobby again
             }
             if (overlap === 0) reset = true; // a different party
+            if (ev.title !== null && ev.title !== this.lobby?.title) reset = true; // a new recruitment title: a new lobby
           }
           this.lobby = {
             title: ev.title,
@@ -1106,7 +1109,8 @@ export class Engine {
       // different target after the normal idle time starts a new fight instead of merging into it.
       if (!this.meter || idle > this.idleLimit(this.meter) || (held !== null && idle > this.opts.fightIdleMs() && targetId !== held)) {
         this.meter = new Fight(now);
-        if (this.lobby) this.lobby.dismissed = true; // a fight means the lobby phase is over
+        // a boss fight means the lobby phase is over; a stray monster hit while waiting in town does not
+        if (this.lobby && this.isBossEntity(targetId, this.hpPeak.get(targetId) ?? 0)) this.lobby.dismissed = true;
       }
       this.meter.add(actor, amount, crit, now, info);
       if (actorId === this.selfId) this.focus = { id: targetId, at: now };

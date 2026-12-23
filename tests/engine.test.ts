@@ -606,10 +606,28 @@ describe('lobby visibility', () => {
     expect(engine.lobbySnapshot()).not.toBeNull();
   });
 
-  it('hides when a fight starts, and a different party shows it again', () => {
+  it('comes back when the party finder lists your party, or the lobby gets a new title', () => {
+    const { engine } = setup();
+    engine.apply(roster(true, false), T0);
+    engine.apply({ t: 'mapLoad', mapId: 1010 }, T0 + 1000);
+    expect(engine.lobbySnapshot()).toBeNull();
+    const ev = roster(true, false);
+    if (ev.t !== 'party') throw new Error('roster');
+    engine.apply({ t: 'partyList', parties: [{ title: ev.title, leaderId: ev.leaderId, dungeonId: null, members: ev.members }] }, T0 + 60_000);
+    expect(engine.lobbySnapshot()).not.toBeNull();
+    engine.apply({ t: 'mapLoad', mapId: 1010 }, T0 + 61_000);
+    expect(engine.lobbySnapshot()).toBeNull();
+    engine.apply({ ...ev, title: 'Next run' }, T0 + 120_000);
+    expect(engine.lobbySnapshot()?.title).toBe('Next run');
+  });
+
+  it('stays on a stray monster hit, hides when a boss fight starts, and a different party shows it again', () => {
     const { engine } = setup();
     engine.apply(roster(true, true), T0);
     engine.apply(hit(SELF, MOB, 100), T0 + 500);
+    expect(engine.lobbySnapshot()).not.toBeNull();
+    engine.apply({ t: 'hp', id: MOB + 1, cur: 3_000_000, max: 3_000_000 }, T0 + 30_000);
+    engine.apply(hit(SELF, MOB + 1, 100), T0 + 30_500);
     expect(engine.lobbySnapshot()).toBeNull();
     engine.apply({ t: 'party', title: 'Other', leaderId: 1, members: [m('Stranger', 9001, 1, false), m('Other', 9002, 2, false)] }, T0 + 5000);
     expect(engine.lobbySnapshot()?.title).toBe('Other');
