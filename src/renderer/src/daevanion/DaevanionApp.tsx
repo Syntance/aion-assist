@@ -33,6 +33,7 @@ import {
   type ScopeSettings,
 } from '@shared/daevanion/planner';
 import type { Plan, PlanStatus } from '@shared/daevanion/solver';
+import { activeBuild, applyBuild, BUILD_KIND_LABELS, buildsFor, type ClassBuild } from '@shared/daevanion/presets';
 import { CLASS_LABELS } from './classLabels';
 import { GUIDE_STYLE_INFO, GuideMarks } from './GuideMarks';
 
@@ -89,6 +90,37 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
       </div>
       {children}
     </section>
+  );
+}
+
+/** Ready-made class builds: one click sets the stat priorities of every board (not the path, not the budget). */
+function BuildSection({ builds, active, onApply }: { builds: ClassBuild[]; active: ClassBuild['kind'] | null; onApply: (build: ClassBuild) => void }) {
+  const uncertain = builds.some((b) => b.uncertain);
+  const sources = [...new Set(builds.flatMap((b) => b.sources))];
+  return (
+    <Section title="Gotowy build">
+      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Gotowy build">
+        {builds.map((b) => (
+          <button key={b.kind} type="button" className={seg(active === b.kind)} aria-pressed={active === b.kind} onClick={() => onApply(b)}>
+            {BUILD_KIND_LABELS[b.kind]}
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-[11px] leading-snug text-ink-dim">
+        Ustawia kolejność umiejętności i statystyk na wszystkich planszach według poradników społeczności. Ścieżkę liczy optymalizator pod twoje punkty i posiadane glify.
+        {uncertain && ' Dla tej klasy źródeł jest mało — traktuj build jako punkt wyjścia.'}
+      </p>
+      <details className="text-[11px] text-ink-dim">
+        <summary className="cursor-pointer">Źródła</summary>
+        <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
+          {sources.map((u) => (
+            <li key={u} className="truncate" title={u}>
+              {new URL(u).hostname.replace(/^www\./, '')}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Section>
   );
 }
 
@@ -317,6 +349,14 @@ export function DaevanionApp() {
               </div>
             )}
           </Section>
+          <BuildSection
+            builds={buildsFor(state.region, state.cls)}
+            active={activeBuild(boards, profile, buildsFor(state.region, state.cls))}
+            onApply={(b) => {
+              setProfile((p) => applyBuild(boards, p, b));
+              setMessage(`Ustawiono build ${BUILD_KIND_LABELS[b.kind]} dla klasy ${CLASS_LABELS[state.cls]} na wszystkich planszach. Posiadane glify i budżet bez zmian — kliknij „Optymalizuj i pokaż w grze”, żeby wyznaczyć ścieżkę.`);
+            }}
+          />
           <StatsSection scope={scope} settings={settings} priority={priority} counts={counts} region={state.region} setSettings={setSettings} />
         </aside>
 
