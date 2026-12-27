@@ -36,4 +36,25 @@ describe('summons', () => {
     hit(30727, 700, T0 + 500);
     expect(e.meterSnapshot(T0 + 600).rows.find((r) => r.card.name === 'Kaamq')?.damage).toBe(1500);
   });
+
+  it('does not count healing a summon as damage, whoever heals it', () => {
+    const T0 = 1_800_000_000_000;
+    const e = new Engine({ store: { rivals: {}, daily: {} }, fightIdleMs: () => 8000 });
+    const BOSS = 19832;
+    const SPIRIT = 30727;
+    e.apply({ t: 'self', id: 9020, name: 'SilentDeath', server: 1318, classCode: 17, level: 45 }, T0);
+    e.apply({ t: 'player', id: 5416, name: 'A0', classCode: 25, server: 1318, legion: null }, T0);
+    e.apply({ t: 'party', title: null, leaderId: null, members: [{ name: 'A0', server: 1318, characterId: 2, classCode: 25, level: 45, gearScore: null, combatPower: null, ready: false, slot: 2 }] }, T0);
+    e.apply({ t: 'npc', id: SPIRIT, code: 2_920_101, owner: 5416 }, T0);
+    const record = (actor: number, target: number, skill: number, amount: number, at: number) =>
+      e.apply({ t: 'damage', actor, target, amount, crit: false, back: false, dot: false, skill }, at);
+    record(5416, BOSS, 16_300_001, 3000, T0 + 100);
+    record(SPIRIT, BOSS, 16_990_002, 700, T0 + 200); // the spirit's own attack still counts
+    record(SPIRIT, SPIRIT, 16_990_004, 110_000, T0 + 300); // the spirit heals itself
+    record(5416, SPIRIT, 16_150_001, 9000, T0 + 400); // its owner heals it
+    record(9020, SPIRIT, 18_020_120, 5000, T0 + 500); // an ally heals it
+    const snap = e.meterSnapshot(T0 + 600);
+    expect(snap.rows.find((r) => r.card.name === 'A0')?.damage).toBe(3700);
+    expect(snap.rows.find((r) => r.card.name === 'SilentDeath')?.damage ?? 0).toBe(0);
+  });
 });

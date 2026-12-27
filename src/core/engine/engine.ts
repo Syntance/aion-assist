@@ -1096,6 +1096,15 @@ export class Engine {
     const target = this.playerName(targetId);
     if (actorId !== this.selfId) this.noteSkill(actor, ev.skill); // your own class comes from the game itself
 
+    // Healing comes in the same record as damage. A summon healed by itself, its owner or an ally is no player, so it
+    // used to read as a monster being hit (spirits recover up to 110k at a time: half of a Spiritmaster's "damage" on
+    // 2026-12-27). It is not damage, and healing of summons is not counted either.
+    const targetOwner = this.summonOwners.get(targetId);
+    if (targetOwner !== undefined) {
+      const ownerName = this.playerName(targetOwner);
+      if (targetOwner === actorId || (ownerName !== null && this.isMySide(actor, actorId) && this.isMySide(ownerName, targetOwner))) return;
+    }
+
     // a boss fight ends with the killing blow: hits that land after the boss's HP already read 0 (projectiles in flight,
     // summons, damage over time) are not counted. Ordinary monsters keep them (other meters count those too).
     if (!target && this.hp.get(targetId)?.cur === 0 && this.isBossEntity(targetId, this.hpPeak.get(targetId) ?? 0)) return;
