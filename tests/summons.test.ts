@@ -57,4 +57,26 @@ describe('summons', () => {
     expect(snap.rows.find((r) => r.card.name === 'A0')?.damage).toBe(3700);
     expect(snap.rows.find((r) => r.card.name === 'SilentDeath')?.damage ?? 0).toBe(0);
   });
+
+  it("ignores hits on a stranger's summon but counts hits on a boss's adds", () => {
+    const T0 = 1_800_000_000_000;
+    const e = new Engine({ store: { rivals: {}, daily: {} }, fightIdleMs: () => 8000 });
+    e.apply({ t: 'self', id: 9020, name: 'SilentDeath', server: 1318, classCode: 17, level: 45 }, T0);
+    e.apply({ t: 'player', id: 7001, name: 'Stranger', classCode: 25, server: 1305, legion: null }, T0);
+    e.apply({ t: 'npc', id: 30727, code: 2_920_101, owner: 7001 }, T0);
+    e.apply({ t: 'npc', id: 30800, code: 2_300_500, owner: 19832 }, T0); // summoned by an NPC
+    const hit = (target: number, amount: number, at: number) =>
+      e.apply({ t: 'damage', actor: 9020, target, amount, crit: false, back: false, dot: false, skill: 17_010_001 }, at);
+    hit(30727, 5000, T0 + 100);
+    expect(e.meterSnapshot(T0 + 150).rows.reduce((n, r) => n + r.damage, 0)).toBe(0);
+    hit(30800, 900, T0 + 200);
+    expect(e.meterSnapshot(T0 + 300).rows.find((r) => r.card.name === 'SilentDeath')?.damage).toBe(900);
+  });
+
+  it('reads only damage ticks as damage over time', () => {
+    // target 20000, actor 5416, switch 1, effect 1708024011, amount 500; 0x0b is a shield on a player with a pool first
+    const tick = (flags: string, tail: string) => decoder.decode(hex(`0538a09c01${flags}a82a01${tail}`));
+    expect(tick('0a', 'cb14ce65f4035a9b0401')).toMatchObject({ t: 'damage', actor: 5416, target: 20000, amount: 500, dot: true });
+    expect(tick('0b', 'cb14ce65f403f4035a9b0401')).toBeNull();
+  });
 });

@@ -178,7 +178,9 @@ function decodeDotTick(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const target = r.varint();
   const flags = r.u8();
-  if ((flags & 0x80) !== 0 || (flags & 0x02) === 0) return null; // only damage ticks
+  // Only 0x0a is a damage tick (every tick on a monster in the captures of 2026-11-18, 11-19 and 12-21); 0x0b and 0x09 are
+  // shields and healing on players, the rest carry no amount
+  if (flags !== 0x0a) return null;
   const actor = r.varint();
   r.varint();
   const skill = Math.floor(r.u32() / 100);
