@@ -289,10 +289,11 @@ function sampleEnemy(left: (total: number, offset?: number) => number): EnemySna
     hpCur: 14_200,
     hpMax: 23_400,
     effects: [
-      { ...sampleBuff({ id: 21, name: 'Focused Evasion', icon: 'AS_SKILL_016', leftMs: left(5000, 1), durationMs: 5000, mine: false }), group: 'immune', ours: false },
-      { ...sampleBuff({ id: 22, name: 'Swift Edge', icon: 'Common_Abnormal_AttackSpeedUp', leftMs: left(12_000, 4), durationMs: 12_000, mine: false, stacks: 2 }), group: 'buff', ours: false },
-      { ...sampleBuff({ id: 23, name: 'Root', icon: 'Abnormal_HOLD', kind: 'debuff', leftMs: left(3000), durationMs: 3000 }), group: 'control', ours: true },
-      { ...sampleBuff({ id: 24, name: 'Poison', icon: 'Abnormal_DotHp', kind: 'debuff', leftMs: left(10_000, 2), durationMs: 10_000 }), group: 'debuff', ours: true },
+      { ...sampleBuff({ id: 21, name: 'Salvation', icon: 'CL_SKILL_027', leftMs: left(5000, 1), durationMs: 5000, mine: false }), group: 'immune', mark: 'invincible', ours: false },
+      { ...sampleBuff({ id: 25, name: 'Protective Shield', icon: 'Common_Abnormal_HpBarrier', leftMs: left(8000, 2), durationMs: 8000, mine: false, amount: 5400 }), group: 'buff', mark: 'shield', ours: false },
+      { ...sampleBuff({ id: 22, name: 'Swift Edge', icon: 'Common_Abnormal_AttackSpeedUp', leftMs: left(12_000, 4), durationMs: 12_000, mine: false, stacks: 2 }), group: 'buff', mark: 'attack', ours: false },
+      { ...sampleBuff({ id: 23, name: 'Root', icon: 'Abnormal_HOLD', kind: 'debuff', leftMs: left(3000), durationMs: 3000 }), group: 'control', mark: 'control', ours: true },
+      { ...sampleBuff({ id: 24, name: 'Poison', icon: 'Abnormal_DotHp', kind: 'debuff', leftMs: left(10_000, 2), durationMs: 10_000 }), group: 'debuff', mark: null, ours: true },
     ],
     cooldowns: [
       { skill: 13_130_000, name: 'Ambush', icon: 'AS_SKILL_016', leftMs: left(15_000, 3), totalMs: 15_000 },

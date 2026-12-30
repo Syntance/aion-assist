@@ -1025,6 +1025,9 @@ export class Engine {
       case 'buffRefresh':
         this.effects.refresh(ev.target, ev.slot, ev.id, ev.durationMs, ev.expiresAt);
         break;
+      case 'effectLeft':
+        for (const e of ev.list) this.effects.amountLeft(ev.target, e.slot, e.left);
+        break;
       case 'skillCharges':
         this.opts.debugLog?.(`cd charges ${ev.skill} n=${ev.charges ?? '-'} next=${ev.nextMs ?? '-'}`);
         this.effects.chargesChanged(baseSkill(ev.skill), ev.charges, ev.nextMs, now);
@@ -1911,7 +1914,7 @@ export class Engine {
       foe: this.foes.has(foe.name),
       hpCur: hp?.cur ?? null,
       hpMax: hp?.max ?? null,
-      effects: dead ? [] : view(foe.id).map((b) => ({ ...b, ours: ours.has(b.id), group: 'buff' as const })),
+      effects: dead ? [] : view(foe.id).map((b) => ({ ...b, ours: ours.has(b.id), group: 'buff' as const, mark: null })),
       cooldowns: this.foeSkills.cooldowns(foe.id, now).map((c) => ({ ...c, name: null, icon: null })),
       uses: this.foeSkills.uses(foe.id, now, 30_000).map((u) => ({ id: u.id, skill: u.skill, name: null, icon: null, agoMs: now - u.at })),
     };
@@ -1925,10 +1928,11 @@ export class Engine {
         const seen = out.get(b.id);
         if (seen) {
           seen.stacks++;
+          if (b.left !== undefined) seen.amount = (seen.amount ?? 0) + b.left;
           continue;
         }
         const left = b.durationMs === null ? null : Math.max(0, b.durationMs - (now - b.start));
-        out.set(b.id, { id: b.id, skill: buffSkill(b.id), key: b.id, name: null, icon: null, kind: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1 });
+        out.set(b.id, { id: b.id, skill: buffSkill(b.id), key: b.id, name: null, icon: null, kind: null, leftMs: left, durationMs: b.durationMs, mine: b.caster === this.selfId, stacks: 1, ...(b.left !== undefined ? { amount: b.left } : {}) });
       }
       return [...out.values()];
     };

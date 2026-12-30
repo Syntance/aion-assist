@@ -1,8 +1,9 @@
 import { useContext, type ReactNode } from 'react';
-import type { EnemyEffect, EnemySettings, EnemySnapshot, OverlaySnapshot } from '@shared/types';
+import { EFFECT_MARKS, type EffectMark, type EnemyEffect, type EnemySettings, type EnemySnapshot, type OverlaySnapshot } from '@shared/types';
 import { compact, grouped } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { CLASS_VAR, IconTile, secText } from './effects';
+import { MARK_TEXT, tileMark } from './marks';
 import { Panel, PreviewContext } from './Panel';
 
 /**
@@ -22,18 +23,24 @@ export function enemyWanted(enemy: EnemySnapshot | null, cfg: EnemySettings, sel
 
 const GROUP_RANK: Record<EnemyEffect['group'], number> = { immune: 0, control: 0, buff: 1, debuff: 1, item: 2, aura: 3 };
 
+/** Marks that make your hits or stuns useless: these effects come first and are never left out as items or endless ones. */
+const URGENT = new Set<EffectMark>(['invincible', 'shield', 'ccImmune', 'reflect', 'evade', 'stealth']);
+
 /** The effects to draw, split into what helps the opponent and what is on them against their will; the important and soonest-ending first. */
 export function enemyEffects(list: EnemyEffect[], cfg: EnemySettings): { own: EnemyEffect[]; against: EnemyEffect[] } {
   const hidden = new Set([...cfg.hiddenBuffs, ...cfg.hiddenDebuffs]);
+  const urgent = (b: EnemyEffect): boolean => tileMark(cfg, b.mark) !== null && b.mark !== null && URGENT.has(b.mark) && b.kind !== 'passive';
+  const rank = (b: EnemyEffect): number => (urgent(b) && b.mark ? EFFECT_MARKS.indexOf(b.mark) - EFFECT_MARKS.length : GROUP_RANK[b.group]);
   const kept = list
     .filter(
       (b) =>
         !hidden.has(b.key) &&
         !hidden.has(b.id) &&
-        (cfg.showItems || b.group !== 'item') &&
-        (cfg.showPermanent || (b.leftMs !== null && b.group !== 'aura' && (b.kind !== 'passive' || b.group !== 'buff'))),
+        (!cfg.onlyMarked || cfg.markStyle === 'off' || tileMark(cfg, b.mark) !== null) &&
+        (cfg.showItems || b.group !== 'item' || urgent(b)) &&
+        (cfg.showPermanent || urgent(b) || (b.leftMs !== null && b.group !== 'aura' && (b.kind !== 'passive' || b.group !== 'buff'))),
     )
-    .sort((a, b) => GROUP_RANK[a.group] - GROUP_RANK[b.group] || (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity));
+    .sort((a, b) => rank(a) - rank(b) || (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity));
   const isAgainst = (b: EnemyEffect): boolean => b.group === 'control' || b.group === 'debuff';
   return { own: cfg.showBuffs ? kept.filter((b) => !isAgainst(b)) : [], against: cfg.showDebuffs ? kept.filter(isAgainst) : [] };
 }
@@ -49,6 +56,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** 8703 -> 8,7k: what fits on an icon. */
+const short = (n: number): string => (n >= 99_500 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(Math.round(n)));
+
 function EffectTiles({ list, cfg }: { list: EnemyEffect[]; cfg: EnemySettings }) {
   return list.map((b) => (
     <IconTile
@@ -56,7 +66,7 @@ function EffectTiles({ list, cfg }: { list: EnemyEffect[]; cfg: EnemySettings })
       id={b.id}
       icon={b.icon}
       name={b.name}
-      title={`${b.name ?? `Efekt #${b.id}`} · ${GROUP_TEXT[b.group]}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`}
+      title={`${b.name ?? `Efekt #${b.id}`} · ${b.mark ? MARK_TEXT[b.mark].name.toLowerCase() : GROUP_TEXT[b.group]}${b.amount !== undefined ? ` ${grouped(b.amount)}` : ''}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`}
       fraction={b.leftMs !== null && b.durationMs ? b.leftMs / b.durationMs : null}
       timeMs={b.leftMs}
       warnSec={0}
@@ -64,7 +74,9 @@ function EffectTiles({ list, cfg }: { list: EnemyEffect[]; cfg: EnemySettings })
       stacks={b.stacks}
       showTime
       showName={cfg.showNames}
-      tone={b.group === 'immune' || b.group === 'control' ? b.group : undefined}
+      tone={cfg.markStyle === 'off' && (b.group === 'immune' || b.group === 'control') ? b.group : undefined}
+      mark={tileMark(cfg, b.mark)}
+      amount={cfg.showShieldLeft && b.amount !== undefined ? short(b.amount) : null}
       debuff={b.group === 'debuff'}
     />
   ));
@@ -149,6 +161,7 @@ export function TargetFloater({ snap }: { snap: OverlaySnapshot }) {
                     warnSec={3}
                     size={cfg.iconSize}
                     stacks={c.charges ?? 1}
+                    mark={cfg.markSkills ? tileMark(cfg, c.mark) : null}
                     showTime
                     showName={cfg.showNames}
                   />
@@ -158,7 +171,7 @@ export function TargetFloater({ snap }: { snap: OverlaySnapshot }) {
             {uses.length > 0 && (
               <Row label="Ostatnio użyte">
                 {uses.map((u) => (
-                  <IconTile key={u.id} id={u.skill} icon={u.icon} name={u.name} title={`${u.name ?? `Umiejętność #${u.skill}`} · ${secText(u.agoMs)} s temu`} fraction={null} timeMs={u.agoMs} warnSec={0} size={Math.round(cfg.iconSize * 0.8)} stacks={1} showTime showName={cfg.showNames} />
+                  <IconTile key={u.id} id={u.skill} icon={u.icon} name={u.name} title={`${u.name ?? `Umiejętność #${u.skill}`} · ${secText(u.agoMs)} s temu`} fraction={null} timeMs={u.agoMs} warnSec={0} size={Math.round(cfg.iconSize * 0.8)} stacks={1} showTime showName={cfg.showNames} mark={cfg.markSkills ? tileMark(cfg, u.mark) : null} />
                 ))}
               </Row>
             )}

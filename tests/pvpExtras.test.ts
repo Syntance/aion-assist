@@ -7,8 +7,9 @@ import { characterKey, PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 import { salvageSettings } from '../src/main/store';
 import { bossStatus, FIELD_BOSSES } from '../src/shared/fieldBosses';
+import { customNext, customProblem, customText } from '../src/shared/customTimers';
 import { dueNotices, eventTime } from '../src/shared/schedule';
-import { DEFAULT_SETTINGS, DEFAULT_TIMERS, type TrainingRun } from '../src/shared/types';
+import { DEFAULT_SETTINGS, DEFAULT_TIMERS, type CustomTimer, type TrainingRun } from '../src/shared/types';
 import { change } from '../src/renderer/src/components/training';
 import { countdown, timerRows } from '../src/renderer/src/components/timers';
 import { W } from './helpers';
@@ -147,6 +148,13 @@ describe('timetable', () => {
     expect(eventTime('shugo', 'eu', T0 + 60_000)).toEqual({ next: T0 + 3_600_000, openUntil: T0 + 180_000 });
   });
 
+  it('calls the battlefield hours its matchmaking, not a battle under way', () => {
+    const snap = { settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, region: 'eu' as const, shown: ['battlefield' as const], bossAlerts: [] } }, fieldBosses: [] };
+    // 11:38 and 14:00 in Berlin
+    expect(timerRows(snap, Date.UTC(2026, 11, 30, 10, 38))[0]).toMatchObject({ on: true, text: 'zapisy otwarte, 2 h 22 min' });
+    expect(timerRows(snap, Date.UTC(2026, 11, 30, 13, 0))[0]).toMatchObject({ on: false, text: '5 h 00 min' });
+  });
+
   it('gives each notice once, and nothing after a long gap', () => {
     const cfg = { region: 'eu' as const, events: { shugo: { on: true, leadMin: 10, atStart: true } }, bossAlerts: [FIELD_BOSSES[0].id], bossLeadMin: 5 };
     const start = T0 + 3_600_000;
@@ -164,6 +172,74 @@ describe('timetable', () => {
     expect(rows[1].text).toBe('1 min 00 s');
     expect(countdown(9_700_000)).toBe('2 h 41 min');
     expect(bossStatus({ id: 1, alive: false, at: T0, readAt: T0 }, T0 + 1)).toEqual({ kind: 'due' });
+  });
+});
+
+describe('own timers', () => {
+  const timer = (more: Partial<CustomTimer>): CustomTimer => ({ id: 'a', name: 'Rajd', repeat: 'once', date: '2026-12-30', time: '18:00', days: [], every: 45, unit: 'min', shown: true, alert: { on: true, leadMin: 5, atStart: true }, ...more });
+  // the computer's own clock, whatever its zone
+  const local = (day: number, hour: number, minute = 0, month = 11): number => new Date(2026, month, day, hour, minute).getTime();
+
+  it('goes off once, on the chosen day', () => {
+    expect(customNext(timer({}), local(30, 12))).toBe(local(30, 18));
+    expect(customNext(timer({}), local(30, 18))).toBeNull();
+    expect(customProblem(timer({}), local(30, 19))).toBe('Ten termin już minął.');
+  });
+
+  it('goes off on the chosen days of the week', () => {
+    // 2026-12-30 is a Wednesday
+    const t = timer({ repeat: 'weekly', days: [3, 5] });
+    expect(customNext(t, local(30, 12))).toBe(local(30, 18));
+    expect(customNext(t, local(30, 18))).toBe(local(32, 18));
+    expect(customNext(timer({ repeat: 'weekly', days: [3] }), local(30, 18))).toBe(local(37, 18));
+    expect(customText(t)).toBe('śr., pt. o 18:00');
+    expect(customProblem(timer({ repeat: 'weekly' }), local(30, 12))).toBe('Wybierz przynajmniej jeden dzień.');
+  });
+
+  it('repeats every so many minutes, hours and days', () => {
+    expect(customNext(timer({ repeat: 'every' }), local(30, 12))).toBe(local(30, 18));
+    expect(customNext(timer({ repeat: 'every' }), local(30, 18))).toBe(local(30, 18, 45));
+    expect(customNext(timer({ repeat: 'every', every: 5, unit: 'hour' }), local(31, 5))).toBe(local(31, 9));
+    expect(customNext(timer({ repeat: 'every', every: 2, unit: 'day' }), local(30, 18))).toBe(local(32, 18));
+    // the same hour through both changes of the clock
+    const daily = timer({ repeat: 'every', every: 1, unit: 'day', date: '2026-01-01' });
+    for (const [month, day] of [[2, 28], [2, 29], [9, 24], [9, 25]]) expect(customNext(daily, local(day, 18, 0, month))).toBe(local(day + 1, 18, 0, month));
+  });
+
+  it('shows in the window and gives its notices', () => {
+    const custom = [timer({}), timer({ id: 'b', name: 'Ukryty', shown: false })];
+    const settings = { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, shown: [], custom } };
+    expect(timerRows({ settings, fieldBosses: [] }, local(30, 17)).map((r) => [r.name, r.text])).toEqual([['Rajd', '1 h 00 min']]);
+    expect(timerRows({ settings, fieldBosses: [] }, local(30, 19))).toEqual([]);
+    const cfg = { ...DEFAULT_TIMERS, custom: [timer({})] };
+    const texts = (at: number) => dueNotices(cfg, [], at - 500, at + 500).map((n) => n.text);
+    expect(texts(local(30, 17, 55))).toEqual(['Rajd za 5 minut']);
+    expect(texts(local(30, 18))).toEqual(['Rajd już teraz']);
+    expect(salvageSettings({ timers: { ...DEFAULT_TIMERS, custom } }).timers.custom).toEqual(custom);
+  });
+});
+
+describe('Abyss Outland', () => {
+  const at = (hour: number, minute = 0): number => Date.UTC(2026, 11, 30, hour - 1, minute); // Berlin
+
+  it('comes every full and half hour, or at the starts of the patch notes', () => {
+    expect(eventTime('outland', 'eu', at(16, 5)).next).toBe(at(16, 30));
+    expect(eventTime('outland', 'eu', at(16, 30)).next).toBe(at(17));
+    expect(eventTime('outland', 'eu', at(11), 'notes').next).toBe(at(11, 10));
+    expect(eventTime('outland', 'eu', at(13, 40), 'notes').next).toBe(at(20, 10));
+    expect(eventTime('outland', 'eu', at(23, 40), 'notes').next).toBe(at(35, 10));
+  });
+
+  it('is told ahead even by as long as the gap between two of them', () => {
+    const cfg = { ...DEFAULT_TIMERS, events: { outland: { on: true, leadMin: 30, atStart: true } } };
+    expect(dueNotices(cfg, [], at(16) - 500, at(16) + 500).map((n) => n.text)).toEqual(['Abyss Outland za 30 minut', 'Abyss Outland właśnie się zaczyna']);
+  });
+
+  it('joins a list saved before it once', () => {
+    const old = { ...DEFAULT_TIMERS, shown: ['shugo' as const], outland: undefined };
+    Reflect.deleteProperty(old, 'outland');
+    expect(salvageSettings({ timers: old }).timers.shown).toEqual(['shugo', 'outland']);
+    expect(salvageSettings({ timers: { ...old, outland: 'half' } }).timers.shown).toEqual(['shugo']);
   });
 });
 

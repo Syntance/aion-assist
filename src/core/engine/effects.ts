@@ -15,6 +15,8 @@ export interface BuffState {
   durationMs: number | null;
   /** Its end on the server clock, when the game gave one: a renewal moves the end by as much as this moves. */
   expiresAt?: number | null;
+  /** What is left of it, for effects with an amount (a shield's HP, healing over time). */
+  left?: number;
 }
 
 /** Skill id the buff comes from (its base id, as the skill names are keyed), or null for effects that are not skills (food, potions). */
@@ -133,6 +135,12 @@ export class EffectTracker {
     if (b.expiresAt && expiresAt && b.durationMs !== null) b.durationMs = Math.max(0, b.durationMs + (expiresAt - b.expiresAt));
     else b.durationMs = durationMs;
     b.expiresAt = expiresAt;
+  }
+
+  /** The game's count of what an effect still has (a shield after a hit). */
+  amountLeft(target: number, slot: number, left: number): void {
+    const b = this.buffs.get(target)?.get(slot);
+    if (b) b.left = left;
   }
 
   remove(target: number, slots: number[]): void {

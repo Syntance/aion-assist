@@ -178,8 +178,15 @@ function decodeDotTick(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const target = r.varint();
   const flags = r.u8();
-  // Only 0x0a is a damage tick (every tick on a monster in the captures of 2026-11-18, 11-19 and 12-21); 0x0b and 0x09 are
-  // shields and healing on players, the rest carry no amount
+  // 0x09 and 0x0b: what is left of a shield (or of healing over time) after a hit, `<caster V> <slot V> <effect u32> <left V>`
+  if (flags === 0x09 || flags === 0x0b) {
+    r.varint();
+    const slot = r.varint();
+    r.u32();
+    const left = r.varint();
+    return target > 0 && left <= MAX_DAMAGE ? { t: 'effectLeft', target, list: [{ slot, left }] } : null;
+  }
+  // Only 0x0a is a damage tick (every tick on a monster in the captures of 2026-11-18, 11-19 and 12-21); the rest carry no amount
   if (flags !== 0x0a) return null;
   const actor = r.varint();
   r.varint();
@@ -1031,6 +1038,17 @@ function decodeBuffEnd(p: Uint8Array): GameEvent | null {
   return slots.length > 0 ? { t: 'buffEnd', target, slots } : null;
 }
 
+/** `<target V> <count V>`, then per shield `<slot V> <left V>`. */
+function decodeShieldList(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const target = r.varint();
+  const count = r.varint();
+  if (target <= 0 || count < 1 || count > 64) return null;
+  const list: { slot: number; left: number }[] = [];
+  for (let i = 0; i < count; i++) list.push({ slot: r.varint(), left: r.varint() });
+  return r.remaining === 0 ? { t: 'effectLeft', target, list } : null;
+}
+
 /** `<count V>`, then per skill `<skill u32> <time left ms V>`: cooldowns cut or reset (one packet can carry several). */
 function decodeCooldownChange(p: Uint8Array): GameEvent[] | null {
   const r = new Reader(p, 2);
@@ -1135,6 +1153,7 @@ export class PacketDecoder {
     this.table.set(opcodes.buffAdd, decodeBuffAdd);
     this.table.set(opcodes.buffEnd, decodeBuffEnd);
     this.table.set(opcodes.buffRefresh, decodeBuffRefresh);
+    this.table.set(opcodes.shieldList, decodeShieldList);
     this.table.set(opcodes.cooldownChange, decodeCooldownChange);
     this.table.set(opcodes.skillCharges, decodeSkillCharges);
     this.table.set(opcodes.targetSelect, decodeTargetSelect);

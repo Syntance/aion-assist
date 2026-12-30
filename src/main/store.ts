@@ -51,12 +51,20 @@ function mergeTargetWindow(raw: unknown): unknown {
   return out;
 }
 
+/** Abyss Outland came to the timers later: a list saved before it gets it once (it can be taken off again). */
+function addOutland(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.timers) || 'outland' in raw.timers) return raw;
+  const { shown } = raw.timers;
+  if (!Array.isArray(shown) || shown.includes('outland')) return raw;
+  return { ...raw, timers: { ...raw.timers, shown: [...shown, 'outland'] } };
+}
+
 /**
  * Keeps every setting that is still valid. A single bad or missing value (after an update changed a setting's shape)
  * must not reset all the others to their defaults.
  */
 export function salvageSettings(saved: unknown): Settings {
-  const raw = mergeTargetWindow(saved);
+  const raw = addOutland(mergeTargetWindow(saved));
   const full = settingsSchema.safeParse(raw);
   if (full.success) return full.data;
   const src = typeof raw === 'object' && raw !== null ? new Map(Object.entries(raw)) : new Map<string, unknown>();

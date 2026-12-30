@@ -1,6 +1,7 @@
-import { SKILL_CLASS, type ClassName, type EffectGroup, type GameCatalog } from '@shared/types';
+import { EFFECT_MARKS, SKILL_CLASS, type ClassName, type EffectGroup, type EffectMark, type GameCatalog } from '@shared/types';
 import data from './data/effects.json';
 import groups from './data/effectGroups.json';
+import marks from './data/effectMarks.json';
 
 /**
  * Names, kinds and icon files of game effects (buffs, debuffs, passives) and skills, by the ids the packets carry.
@@ -104,6 +105,24 @@ const GROUPS: [EffectGroup, Set<number>][] = [
   ['debuff', new Set(groups.debuff)],
   ['buff', new Set(groups.buff)],
 ];
+
+const markOf = new Map<number, EffectMark>();
+const skillMarkOf = new Map<number, EffectMark>();
+for (const mark of EFFECT_MARKS) {
+  for (const id of (marks.effects as Partial<Record<EffectMark, number[]>>)[mark] ?? []) markOf.set(id, mark);
+  for (const id of (marks.skills as Partial<Record<EffectMark, number[]>>)[mark] ?? []) skillMarkOf.set(id, mark);
+}
+
+/** What an effect does (shield, invulnerability, more attack...), by the game's own description of it; null = nothing worth a mark. */
+export function effectMark(id: number, group: EffectGroup): EffectMark | null {
+  if (group === 'control') return 'control';
+  if (group === 'debuff') return null;
+  const own = markOf.get(id) ?? (id >= 100_000_000 ? markOf.get(Math.floor(id / 10)) : undefined);
+  return own ?? (group === 'immune' ? 'invincible' : null);
+}
+
+/** What using this skill gives its owner, for the skills that protect; null for the rest. */
+export const skillMark = (skill: number): EffectMark | null => skillMarkOf.get(skillBase(skill)) ?? null;
 
 /** What an effect on an opponent means. Effects neither table knows: a debuff when your side put it there, else a buff. */
 export function effectGroup(id: number, kind: GameInfo['kind'], ours: boolean): EffectGroup {

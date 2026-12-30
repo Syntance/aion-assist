@@ -42,6 +42,7 @@ export const OPCODE_NAMES = [
   'statsUpdate',
   'worldMap',
   'arenaScore',
+  'shieldList',
 ] as const;
 
 export type OpcodeName = (typeof OPCODE_NAMES)[number];
@@ -62,6 +63,8 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   buffEnd: 0x2c38,
   /** A running effect got longer (a stack at the cap renews the others): `<target V> <u8> <slot V> <id u32> <duration ms i32>` (debug capture 2026-12-21). */
   buffRefresh: 0x2b38,
+  /** Shields a player already has when they come into view: `<entity V> <count V> N x (slot V, left V)`. */
+  shieldList: 0x4636,
   /** A cooldown cut or reset: skill and the time left. */
   cooldownChange: 0x4738,
   /** A charge of your skill came back: `<flags u8> <skill u32> <charges u8> [<ms V>]` (debug capture 2026-12-21). */

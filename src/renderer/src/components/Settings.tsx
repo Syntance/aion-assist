@@ -59,7 +59,7 @@ export function Switch({ checked, onChange, label, disabled = false }: { checked
 }
 
 /** One setting: title + explanation on the left, control on the right. */
-export function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+export function Row({ title, hint, children }: { title: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-center gap-4 border-b border-line/60 py-3 last:border-b-0">
       <div className="min-w-0 flex-1">

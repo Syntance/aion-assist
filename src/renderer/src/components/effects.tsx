@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import type { BuffView, ClassName, CooldownView, EffectsUiSettings, OverlaySnapshot } from '@shared/types';
 import { GameIcon } from './GameIcon';
+import { MarkGlyph, type TileMark } from './marks';
 import { Panel, PreviewContext } from './Panel';
 
 /**
@@ -19,7 +20,7 @@ const titleOf = (b: BuffView): string =>
   `${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`;
 
 /** One icon with a clock wipe over it, the stack count and the time under it. */
-export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready, tone }: {
+export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready, tone, mark, amount }: {
   id: number;
   icon: string | null;
   name: string | null;
@@ -36,18 +37,35 @@ export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, siz
   ready?: boolean;
   /** immune: cannot be hurt or stunned now; control: stunned, thrown, rooted. */
   tone?: 'immune' | 'control';
+  /** What the effect does (a shield, invulnerability...), drawn as the settings want it. */
+  mark?: TileMark | null;
+  /** Written over the icon: what a shield still takes. */
+  amount?: string | null;
 }) {
   const warn = timeMs !== null && timeMs <= warnSec * 1000;
   const wipe = fraction === null ? 0 : 1 - Math.min(1, Math.max(0, fraction));
+  const badge = Math.max(12, Math.round(size * 0.46));
   return (
     <li className="flex flex-col items-center gap-0.5" title={title} style={{ width: size }}>
       <span
         className={`on-game-icon relative block overflow-hidden rounded-[5px] bg-panel-head/70 text-ink ${debuff ? 'outline outline-1 outline-bad/80' : ''} ${ready ? 'outline outline-2 outline-good' : ''} ${tone === 'immune' ? 'outline outline-2 outline-accent' : tone === 'control' ? 'outline outline-2 outline-bad' : ''}`}
-        style={{ width: size, height: size }}
+        style={{ width: size, height: size, ...(mark?.frame ? { outline: `${size >= 28 ? 3 : 2}px solid ${mark.color}` } : {}) }}
       >
-        <GameIcon icon={icon} name={name} id={id} size={size} />
+        {mark?.replace ? (
+          <span className="flex size-full items-center justify-center" style={{ color: mark.color }}>
+            <MarkGlyph mark={mark.mark} size={Math.round(size * 0.7)} />
+          </span>
+        ) : (
+          <GameIcon icon={icon} name={name} id={id} size={size} />
+        )}
         {wipe > 0 && <span className="absolute inset-0" style={{ background: `conic-gradient(rgb(0 0 0 / 0.6) ${wipe * 360}deg, transparent 0)` }} aria-hidden="true" />}
-        {stacks > 1 && <span className="on-game num absolute right-0.5 bottom-0 text-[10px] font-bold text-ink">{stacks}</span>}
+        {mark?.badge && (
+          <span className="absolute top-0 left-0 flex items-center justify-center rounded-br-[5px] text-black" style={{ width: badge, height: badge, background: mark.color }}>
+            <MarkGlyph mark={mark.mark} size={badge - 3} />
+          </span>
+        )}
+        {amount && <span className="num absolute inset-x-0 bottom-0 bg-black/70 text-center text-[9.5px] leading-[1.25] font-bold text-ink">{amount}</span>}
+        {stacks > 1 && !amount && <span className="on-game num absolute right-0.5 bottom-0 text-[10px] font-bold text-ink">{stacks}</span>}
       </span>
       {showTime && timeMs !== null && <span className={`on-game num text-[11px] leading-none font-bold ${warn ? 'text-bad' : 'text-ink'}`}>{secText(timeMs)}</span>}
       {showName && name && <span className="on-game w-full truncate text-center text-[9px] leading-none font-semibold text-ink">{name}</span>}

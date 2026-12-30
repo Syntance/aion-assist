@@ -77,6 +77,6 @@ describe('summons', () => {
     // target 20000, actor 5416, switch 1, effect 1708024011, amount 500; 0x0b is a shield on a player with a pool first
     const tick = (flags: string, tail: string) => decoder.decode(hex(`0538a09c01${flags}a82a01${tail}`));
     expect(tick('0a', 'cb14ce65f4035a9b0401')).toMatchObject({ t: 'damage', actor: 5416, target: 20000, amount: 500, dot: true });
-    expect(tick('0b', 'cb14ce65f403f4035a9b0401')).toBeNull();
+    expect(tick('0b', 'cb14ce65f403f4035a9b0401')?.t).toBe('effectLeft');
   });
 });

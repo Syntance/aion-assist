@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { BOSS_REGIONS, bossStatus, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
-import { EVENT_IDS, EVENT_NAMES, eventTime, SCHEDULE_REGIONS, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
+import { EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
 import type { FlightSettings, OverlaySnapshot, PvpSessionSettings, TimersSettings, TrainingSettings } from '@shared/types';
+import { CustomTimerSection } from './customTimerSettings';
 import { playStreak } from './pvpSession';
 import { control, Row, Section, Switch } from './Settings';
 import { countdown, useNow } from './timers';
@@ -78,14 +79,14 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           </thead>
           <tbody>
             {EVENT_IDS.map((id) => {
-              const t = eventTime(id, cfg.region, now);
+              const t = eventTime(id, cfg.region, now, cfg.outland);
               const a = alertOf(id);
               const name = EVENT_NAMES[id];
               return (
                 <tr key={id} className="border-t border-line/60">
                   <td className="py-2 pr-3 font-semibold text-ink">{name}</td>
                   <td className="num py-2 pr-3 whitespace-nowrap text-ink-dim">
-                    {t.openUntil !== null && <span className="mr-2 font-bold text-good">trwa</span>}
+                    {t.openUntil !== null && <span className="mr-2 font-bold text-good">{openText(id)}</span>}
                     {countdown(t.next - now)}
                   </td>
                   <td className="py-2 pr-3">
@@ -105,7 +106,14 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
             })}
           </tbody>
         </table>
+        <Row title="Godziny Abyss Outland" hint="Notatki do aktualizacji z 30 grudnia podają starty od 11:10 do 13:40 i od 20:10 do 23:40.">
+          <select className={`${control} w-56`} aria-label="Godziny Abyss Outland" value={cfg.outland} onChange={(e) => set({ outland: e.target.value === 'notes' ? 'notes' : 'half' })}>
+            <option value="half">Co pół godziny (:00 i :30)</option>
+            <option value="notes">Według notatek (:10 i :40)</option>
+          </select>
+        </Row>
       </Section>
+      <CustomTimerSection list={cfg.custom} now={now} onChange={(custom) => set({ custom })} />
       <FieldBossSection snap={snap} now={now} set={set} />
     </>
   );

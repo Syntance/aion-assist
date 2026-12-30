@@ -104,6 +104,8 @@ export type GameEvent =
   | { t: 'buffEnd'; target: number; slots: number[] }
   /** An effect already running was renewed: it now ends at expiresAt on the server clock; durationMs counts from its first start. */
   | { t: 'buffRefresh'; target: number; slot: number; id: number; durationMs: number; expiresAt: number | null }
+  /** What is left of effects with an amount (a shield's HP), by slot. */
+  | { t: 'effectLeft'; target: number; list: { slot: number; left: number }[] }
   /** The target you selected in the game; null = nothing selected. */
   | { t: 'targetSelect'; id: number | null }
   /** The game dropped your target; id = the one dropped, null = whichever it was. */

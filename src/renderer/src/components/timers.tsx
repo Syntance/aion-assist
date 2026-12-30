@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { bossName, bossStatus } from '@shared/fieldBosses';
-import { dueNotices, eventTime, EVENT_NAMES } from '@shared/schedule';
+import { customNext } from '@shared/customTimers';
+import { dueNotices, eventTime, EVENT_NAMES, openText } from '@shared/schedule';
 import type { OverlaySnapshot } from '@shared/types';
 import { compact } from '../format';
 import { speak } from './floaters';
@@ -46,11 +47,15 @@ interface TimerRow {
 export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'>, now: number): TimerRow[] {
   const cfg = snap.settings.timers;
   const rows: TimerRow[] = cfg.shown.map((id) => {
-    const t = eventTime(id, cfg.region, now);
+    const t = eventTime(id, cfg.region, now, cfg.outland);
     return t.openUntil !== null
-      ? { key: id, name: EVENT_NAMES[id], text: `trwa, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
+      ? { key: id, name: EVENT_NAMES[id], text: `${openText(id)}, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
       : { key: id, name: EVENT_NAMES[id], text: countdown(t.next - now), on: false, sort: t.next };
   });
+  for (const t of cfg.custom) {
+    const next = t.shown ? customNext(t, now) : null;
+    if (next !== null) rows.push({ key: `custom:${t.id}`, name: t.name, text: countdown(next - now), on: false, sort: next });
+  }
   for (const id of cfg.bossAlerts) {
     const status = bossStatus(snap.fieldBosses.find((b) => b.id === id), now);
     if (status.kind === 'unknown') continue;

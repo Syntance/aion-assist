@@ -1,17 +1,28 @@
-import type { ClassName, EnemySettings, OverlaySnapshot } from '@shared/types';
-import { control, Row, Section, Switch } from './Settings';
+import { DEFAULT_MARK_COLORS, EFFECT_MARKS, type ClassName, type EffectMark, type EnemySettings, type OverlaySnapshot } from '@shared/types';
+import { MARK_TEXT, markColor, MarkGlyph } from './marks';
+import { ColorInput, control, Row, Section, Switch } from './Settings';
 import { CatalogPicker } from './settingsExtras';
+
+const STYLES: [EnemySettings['markStyle'], string][] = [
+  ['both', 'Kolor i znaczek'],
+  ['color', 'Sam kolor ramki'],
+  ['badge', 'Sam znaczek'],
+  ['replace', 'Znaczek zamiast ikony'],
+  ['off', 'Bez oznaczeń'],
+];
 
 /** Settings of the opponent window (the target window, in the Floatery tab). */
 export function EnemySection({ snap, myClass }: { snap: OverlaySnapshot; myClass: ClassName | null }) {
   const cfg = snap.settings.enemy;
   const set = (patch: Partial<EnemySettings>): void => window.overlay.updateSettings({ enemy: { ...cfg, ...patch } });
-  const toggle = (title: string, key: 'onlyFoes' | 'showHp' | 'showPower' | 'showBuffs' | 'showDebuffs' | 'showCooldowns' | 'showUses' | 'showItems' | 'showPermanent' | 'showNames', hint?: string) => (
+  const toggle = (title: string, key: 'onlyFoes' | 'showHp' | 'showPower' | 'showBuffs' | 'showDebuffs' | 'showCooldowns' | 'showUses' | 'showItems' | 'showPermanent' | 'showNames' | 'markSkills' | 'onlyMarked' | 'showShieldLeft', hint?: string) => (
     <Row title={title} hint={hint}>
       <Switch label={`Cel: ${title}`} checked={cfg[key]} onChange={(v) => set({ [key]: v })} />
     </Row>
   );
+  const setMark = (mark: EffectMark, on: boolean): void => set({ marksOff: on ? cfg.marksOff.filter((m) => m !== mark) : [...cfg.marksOff, mark] });
   return (
+    <>
     <Section title="Cel">
       <Row title="Pokaż okno" hint="GS, CP, bufy i debuffy gracza, z którym walczysz, i jego użyte skille z czasem do powrotu.">
         <Switch label="Okno celu" checked={snap.settings.panels.target.visible} onChange={(v) => window.overlay.updatePanel({ id: 'target', layout: { visible: v } })} />
@@ -53,5 +64,59 @@ export function EnemySection({ snap, myClass }: { snap: OverlaySnapshot; myClass
       <CatalogPicker title="Ukryte debuffy" hint="Tych debuffów okno nie pokaże." kind="debuffs" selected={cfg.hiddenDebuffs} defaultClass={myClass} onChange={(ids) => set({ hiddenDebuffs: ids })} />
       <CatalogPicker title="Ukryte skille" hint="Tych skilli okno nie pokaże na cooldownie." kind="skills" selected={cfg.hiddenSkills} defaultClass={myClass} onChange={(ids) => set({ hiddenSkills: ids })} />
     </Section>
+    <Section title="Cel: oznaczenia tarcz, nieśmiertelności i bufów">
+      <Row title="Jak oznaczać" hint="Każdy rodzaj efektu ma jeden kolor i znaczek, niezależnie od klasy, więc nie musisz znać ikon skilli.">
+        <select className={`${control} w-48`} aria-label="Jak oznaczać efekty przeciwnika" value={cfg.markStyle} onChange={(e) => set({ markStyle: STYLES.find(([id]) => id === e.target.value)?.[0] ?? 'both' })}>
+          {STYLES.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {cfg.markStyle !== 'off' && (
+        <>
+          {EFFECT_MARKS.map((mark) => {
+            const on = !cfg.marksOff.includes(mark);
+            return (
+              <Row
+                key={mark}
+                title={
+                  <span className="flex items-center gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-black" style={{ background: markColor(cfg, mark), opacity: on ? 1 : 0.35 }}>
+                      <MarkGlyph mark={mark} size={16} />
+                    </span>
+                    {MARK_TEXT[mark].name}
+                  </span>
+                }
+                hint={MARK_TEXT[mark].hint}
+              >
+                <span className="flex items-center gap-2.5">
+                  {on && cfg.markColors[mark] && cfg.markColors[mark] !== DEFAULT_MARK_COLORS[mark] && (
+                    <button
+                      type="button"
+                      className={`${control} px-2`}
+                      onClick={() => {
+                        const markColors = { ...cfg.markColors };
+                        delete markColors[mark];
+                        set({ markColors });
+                      }}
+                    >
+                      Domyślny
+                    </button>
+                  )}
+                  {on && <ColorInput label={`Kolor: ${MARK_TEXT[mark].name}`} value={markColor(cfg, mark)} onChange={(hex) => set({ markColors: { ...cfg.markColors, [mark]: hex } })} />}
+                  <Switch label={`Oznaczaj: ${MARK_TEXT[mark].name}`} checked={on} onChange={(v) => setMark(mark, v)} />
+                </span>
+              </Row>
+            );
+          })}
+          {toggle('Oznaczaj też skille', 'markSkills', 'Na liście cooldownów i ostatnio użytych, dzięki czemu widzisz, że ktoś zużył już tarczę albo nieśmiertelność.')}
+          {toggle('Tylko oznaczone efekty', 'onlyMarked', 'Ukrywa wszystko, co nie ma włączonego oznaczenia.')}
+        </>
+      )}
+      {toggle('Ile tarczy zostało', 'showShieldLeft', 'Liczba na ikonie. Gra podaje ją po trafieniu w tarczę.')}
+    </Section>
+    </>
   );
 }

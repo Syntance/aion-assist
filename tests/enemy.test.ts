@@ -3,8 +3,9 @@ import { Engine } from '../src/core/engine/engine';
 import { FoeSkills } from '../src/core/engine/foeSkills';
 import { PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
-import { effectGroup, effectInfo } from '../src/main/gameData';
+import { effectGroup, effectInfo, effectMark, skillMark } from '../src/main/gameData';
 import { enemyEffects, enemyWanted } from '../src/renderer/src/components/enemy';
+import { tileMark } from '../src/renderer/src/components/marks';
 import { DEFAULT_ENEMY, type EnemyEffect, type EnemySnapshot } from '../src/shared/types';
 
 const hex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text.replace(/\s+/g, ''), 'hex'));
@@ -36,6 +37,14 @@ describe('opponent packets', () => {
     // refused by the game (result not 0) or not this layout: the selection stays
     expect(decoder().decode(hex('3438 00 173A D2D201'))).toBeNull();
     expect(decoder().decode(hex('3438 00 0000 D2D201 07'))).toBeNull();
+  });
+
+  it('reads what is left of a shield, after a hit and in the list of a player who came into view', () => {
+    // debug capture 2026-11-14: one shield; and a list of none
+    expect(decoder().decode(hex('4636 C57F 01 9922 8004'))).toEqual({ t: 'effectLeft', target: 16_325, list: [{ slot: 4377, left: 512 }] });
+    expect(decoder().decode(hex('4636 980C 00'))).toBeNull();
+    // the layout of 2026-12-21: caster, slot, effect, left, (damage taken,) then 4 bytes
+    expect(decoder().decode(hex('0538 FB5F 0B FB5F EB0A BE265C5A F129 B801 00000000'))).toEqual({ t: 'effectLeft', target: 12_283, list: [{ slot: 1387, left: 5361 }] });
   });
 
   it('reads HP and the effects a player already has from their record', () => {
@@ -103,6 +112,20 @@ describe('opponent in the engine', () => {
     expect(byId.get(997)?.leftMs).toBeNull();
   });
 
+  it('follows what is left of a shield', () => {
+    const e = start();
+    const shield = (slot: number) => ({ t: 'buffAdd', target: FOE, slot, id: 151_600_401, durationMs: 8000, caster: FOE, expiresAt: null }) as const;
+    e.apply({ t: 'targetSelect', id: FOE }, T0);
+    e.apply(shield(7), T0);
+    expect(enemy(e, T0)?.effects[0].amount).toBeUndefined();
+    e.apply({ t: 'effectLeft', target: FOE, list: [{ slot: 7, left: 8703 }, { slot: 99, left: 1 }] }, T0 + 100);
+    expect(enemy(e, T0 + 200)?.effects).toMatchObject([{ id: 151_600_401, amount: 8703 }]);
+    e.apply({ t: 'effectLeft', target: FOE, list: [{ slot: 7, left: 5545 }] }, T0 + 300);
+    e.apply(shield(8), T0 + 400);
+    e.apply({ t: 'effectLeft', target: FOE, list: [{ slot: 8, left: 1000 }] }, T0 + 400);
+    expect(enemy(e, T0 + 500)?.effects).toMatchObject([{ stacks: 2, amount: 6545 }]);
+  });
+
   it('forgets everything on a zone change', () => {
     const e = start();
     e.apply({ t: 'targetSelect', id: FOE }, T0);
@@ -128,7 +151,7 @@ describe('skills of other players', () => {
 
 describe('opponent window', () => {
   const fx = (id: number, group: EnemyEffect['group'], leftMs: number | null, more: Partial<EnemyEffect> = {}): EnemyEffect => ({
-    id, key: id, skill: null, name: null, icon: null, kind: group === 'debuff' || group === 'control' ? 'debuff' : 'buff', leftMs, durationMs: leftMs, mine: false, ours: false, stacks: 1, group, ...more,
+    id, key: id, skill: null, name: null, icon: null, kind: group === 'debuff' || group === 'control' ? 'debuff' : 'buff', leftMs, durationMs: leftMs, mine: false, ours: false, stacks: 1, group, mark: null, ...more,
   });
 
   it('puts immunity and control first and leaves out food and endless effects unless asked', () => {
@@ -150,6 +173,46 @@ describe('opponent window', () => {
     expect(enemyWanted(foe, { ...DEFAULT_ENEMY, onlyFoes: true }, 'asmodian')).toBe(true);
     expect(enemyWanted({ ...foe, foe: true }, { ...DEFAULT_ENEMY, onlyFoes: true }, 'elyos')).toBe(true);
     expect(enemyWanted({ ...foe, source: 'fight' }, { ...DEFAULT_ENEMY, who: 'selected' }, 'elyos')).toBe(false);
+  });
+
+  it('puts shields and invulnerability first and never leaves them out', () => {
+    const list = [
+      fx(1, 'buff', 9000, { mark: 'attack' }),
+      fx(2, 'item', 60_000, { mark: 'shield' }),
+      fx(3, 'buff', null, { mark: 'evade' }),
+      fx(4, 'immune', 9500, { mark: 'invincible' }),
+      fx(5, 'buff', null, { mark: 'evade', kind: 'passive' }),
+      fx(6, 'buff', 100, {}),
+    ];
+    const ids = (cfg: Partial<typeof DEFAULT_ENEMY>): number[] => enemyEffects(list, { ...DEFAULT_ENEMY, ...cfg }).own.map((b) => b.id);
+    expect(ids({})).toEqual([4, 2, 3, 6, 1]);
+    expect(ids({ onlyMarked: true })).toEqual([4, 2, 3, 1]);
+    expect(ids({ onlyMarked: true, marksOff: ['attack', 'shield'] })).toEqual([4, 3]);
+    // without marks the list is what it was before them
+    expect(ids({ markStyle: 'off' })).toEqual([4, 6, 1]);
+  });
+
+  it('draws a mark as set', () => {
+    expect(tileMark(DEFAULT_ENEMY, 'shield')).toMatchObject({ frame: true, badge: true, replace: false });
+    expect(tileMark({ ...DEFAULT_ENEMY, markStyle: 'color', markColors: { shield: '#123456' } }, 'shield')).toMatchObject({ color: '#123456', frame: true, badge: false });
+    expect(tileMark({ ...DEFAULT_ENEMY, markStyle: 'replace' }, 'shield')).toMatchObject({ replace: true });
+    expect(tileMark({ ...DEFAULT_ENEMY, marksOff: ['shield'] }, 'shield')).toBeNull();
+    expect(tileMark(DEFAULT_ENEMY, null)).toBeNull();
+  });
+
+  it('knows what an effect does', () => {
+    expect(effectMark(151_600_401, 'buff')).toBe('shield'); // Steel Barrier
+    expect(effectMark(114_100_001, 'buff')).toBeNull(); // Wave Armor without the part that absorbs damage...
+    expect(effectMark(114_100_101, 'buff')).toBe('shield'); // ...and with it
+    expect(effectMark(172_700_001, 'immune')).toBe('invincible'); // Salvation
+    expect(effectMark(184_400_001, 'buff')).toBe('invincible'); // Barrier Spell: HP stops falling
+    expect(effectMark(133_700_001, 'buff')).toBe('ccImmune'); // Evasion Contract
+    expect(effectMark(133_900_001, 'buff')).toBe('attack'); // Swift Contract
+    expect(effectMark(12_000_001, 'control')).toBe('control');
+    expect(effectMark(151_600_401, 'debuff')).toBeNull();
+    expect(effectMark(1, 'buff')).toBeNull();
+    expect(skillMark(15_160_040)).toBe('shield');
+    expect(skillMark(13_130_000)).toBeNull();
   });
 
   it('groups effects, and does not name a short id after a stranger', () => {

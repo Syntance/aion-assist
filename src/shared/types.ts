@@ -1,5 +1,5 @@
 import { DPS_MODES } from './dps';
-import { EVENT_IDS } from './schedule';
+import { EVENT_IDS, OUTLAND_MODES } from './schedule';
 import type { FieldBossState } from './fieldBosses';
 import { z } from 'zod';
 import type { PetRow, PetsSnapshot } from './pets';
@@ -268,7 +268,37 @@ export type CastLogSettings = z.infer<typeof castLogSchema>;
 export const DEFAULT_CAST_LOG: CastLogSettings = castLogSchema.parse({});
 
 /** The opponent window: what the player you fight (or selected) has running and what they already used. */
+/** What an effect does, in the order of importance: the first ones make your hits useless. */
+export const EFFECT_MARKS = ['invincible', 'shield', 'ccImmune', 'reflect', 'evade', 'stealth', 'control', 'attack', 'defence', 'heal', 'speed'] as const;
+export type EffectMark = (typeof EFFECT_MARKS)[number];
+
+export const DEFAULT_MARK_COLORS: Record<EffectMark, string> = {
+  invincible: '#ffd23e',
+  shield: '#3fa2ff',
+  ccImmune: '#c07bff',
+  reflect: '#ff6fcf',
+  evade: '#3fe0c5',
+  stealth: '#aab4c8',
+  control: '#ff4a4a',
+  attack: '#ff8b33',
+  defence: '#8fb4d9',
+  heal: '#55d667',
+  speed: '#d5ee52',
+};
+
 export const enemySchema = z.object({
+  /** How shields, invulnerability and the like stand out: a frame in the kind's colour, a badge, both, or the kind's icon in place of the skill's. */
+  markStyle: z.enum(['both', 'color', 'badge', 'replace', 'off']).default('both'),
+  /** Kinds left without a mark. */
+  marksOff: z.array(z.enum(EFFECT_MARKS)).default([]),
+  /** Colours changed by the user; the others use DEFAULT_MARK_COLORS. */
+  markColors: z.partialRecord(z.enum(EFFECT_MARKS), hexColor).default({}),
+  /** Also mark the skills on cooldown and the ones just used. */
+  markSkills: z.boolean().default(true),
+  /** Only effects with one of the marks that are on. */
+  onlyMarked: z.boolean().default(false),
+  /** How much a shield still takes. */
+  showShieldLeft: z.boolean().default(true),
   /** selected: only the player you selected; auto: with nobody selected also the one you trade damage with. */
   who: z.enum(['auto', 'selected']).default('auto'),
   /** Only players of the other faction, or ones you already fought (off = every selected player outside your party). */
@@ -328,11 +358,30 @@ const eventAlertSchema = z.object({
   leadMin: z.number().int().min(0).max(60),
   atStart: z.boolean(),
 });
+/** A timer of the user's own; date and time as the computer's clock shows them. */
+export const customTimerSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().trim().min(1).max(40),
+  /** once: at date and time; weekly: on `days` at time; every: from date and time on, each `every` `unit`. */
+  repeat: z.enum(['once', 'weekly', 'every']),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  /** 0 = Sunday. */
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  every: z.number().int().min(1).max(999),
+  unit: z.enum(['min', 'hour', 'day']),
+  shown: z.boolean(),
+  alert: eventAlertSchema,
+});
+export type CustomTimer = z.infer<typeof customTimerSchema>;
+
 /** Event and field boss timers: the window, and the notices before they start. */
 export const timersSchema = z.object({
   region: z.enum(['eu', 'nae', 'naw', 'sa', 'asia']).default('eu'),
   /** Events listed in the window. */
-  shown: z.array(z.enum(EVENT_IDS)).max(EVENT_IDS.length).default(['invasion', 'shugo', 'rift', 'artifactSiege', 'siegeBosses']),
+  shown: z.array(z.enum(EVENT_IDS)).max(EVENT_IDS.length).default(['invasion', 'shugo', 'rift', 'outland', 'artifactSiege', 'siegeBosses']),
+  outland: z.enum(OUTLAND_MODES).default('half'),
+  custom: z.array(customTimerSchema).max(50).default([]),
   events: z.partialRecord(z.enum(EVENT_IDS), eventAlertSchema).default({}),
   /** Field bosses with a notice; they are listed in the window too. */
   bossAlerts: idList.default([]),
@@ -1031,6 +1080,8 @@ export interface BuffView {
   mine: boolean;
   /** Copies of the same effect on the entity (stacks). */
   stacks: number;
+  /** What is left of an effect with an amount: a shield's HP, healing over time. */
+  amount?: number;
 }
 
 /** Skill prefix (first two digits of the id) of each class. */
@@ -1069,6 +1120,8 @@ export type EffectGroup = 'immune' | 'control' | 'debuff' | 'buff' | 'item' | 'a
 
 export interface EnemyEffect extends BuffView {
   group: EffectGroup;
+  /** What it does, for those who do not know the skill; null = nothing worth a mark. */
+  mark: EffectMark | null;
   /** You or your party put it there. */
   ours: boolean;
 }
@@ -1083,9 +1136,10 @@ export interface EnemySnapshot {
   hpCur: number | null;
   hpMax: number | null;
   effects: EnemyEffect[];
-  cooldowns: CooldownView[];
+  /** mark: what the skill gives its owner (a shield, invulnerability...). */
+  cooldowns: (CooldownView & { mark?: EffectMark | null })[];
   /** Their last skill uses, newest first. */
-  uses: EffectsSnapshot['casts'];
+  uses: (EffectsSnapshot['casts'][number] & { mark?: EffectMark | null })[];
 }
 
 export interface EffectsSnapshot {
