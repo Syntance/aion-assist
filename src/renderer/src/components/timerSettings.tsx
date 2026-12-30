@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { BOSS_REGIONS, bossStatus, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
 import { EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
+import { customKey } from '@shared/timerOrder';
 import type { FlightSettings, OverlaySnapshot, PvpSessionSettings, TimersSettings, TrainingSettings } from '@shared/types';
 import { CustomTimerSection } from './customTimerSettings';
 import { playStreak } from './pvpSession';
 import { control, Row, Section, Switch } from './Settings';
+import { TimerOrderSection } from './timerOrderSettings';
 import { countdown, useNow } from './timers';
 
 const LEADS = [0, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -31,6 +33,11 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
   const now = useNow();
   const alertOf = (id: EventId): EventAlert => cfg.events[id] ?? DEFAULT_ALERT;
   const setAlert = (id: EventId, patch: Partial<EventAlert>): void => set({ events: { ...cfg.events, [id]: { ...alertOf(id), ...patch } } });
+  const setCustom = (custom: TimersSettings['custom']): void => {
+    // a deleted timer takes its place in the order and its colour with it
+    const gone = new Set(cfg.custom.filter((t) => !custom.some((x) => x.id === t.id)).map((t) => customKey(t.id)));
+    set({ custom, order: cfg.order.filter((k) => !gone.has(k)), marks: Object.fromEntries(Object.entries(cfg.marks).filter(([k]) => !gone.has(k))) });
+  };
   return (
     <>
       <Section title="Okno i powiadomienia">
@@ -65,6 +72,7 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           <Switch label="Powiadomienie Windows o wydarzeniach" checked={cfg.windows} onChange={(v) => set({ windows: v })} />
         </Row>
       </Section>
+      <TimerOrderSection snap={snap} now={now} set={set} />
       <Section title="Wydarzenia">
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
@@ -107,7 +115,7 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           </tbody>
         </table>
       </Section>
-      <CustomTimerSection list={cfg.custom} now={now} onChange={(custom) => set({ custom })} />
+      <CustomTimerSection list={cfg.custom} now={now} onChange={setCustom} />
       <FieldBossSection snap={snap} now={now} set={set} />
     </>
   );

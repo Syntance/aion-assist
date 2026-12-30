@@ -389,6 +389,14 @@ export const timersSchema = z.object({
   bossLeadMin: z.number().int().min(0).max(60).default(10),
   /** Most rows in the window. */
   rows: z.number().int().min(1).max(30).default(8),
+  /** time: what is on, then the soonest; manual: as in `order` (keys of timerOrder.ts). */
+  sort: z.enum(['time', 'manual']).default('time'),
+  order: z.array(z.string().max(60)).max(600).default([]),
+  /** Timers that stand out, by key, each with its colour. */
+  marks: z.record(z.string().max(60), hexColor).default({}),
+  /** A row lights up when this many minutes are left; 0 = never. */
+  soonMin: z.number().int().min(0).max(60).default(0),
+  soonColor: hexColor.default('#ffb020'),
   voice: z.boolean().default(true),
   chime: z.boolean().default(true),
   /** A Windows notification, seen also outside the game. */

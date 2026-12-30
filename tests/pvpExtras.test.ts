@@ -8,6 +8,7 @@ import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 import { salvageSettings } from '../src/main/store';
 import { bossStatus, FIELD_BOSSES } from '../src/shared/fieldBosses';
 import { customNext, customProblem, customText } from '../src/shared/customTimers';
+import { moveKey, savedOrder, timerKeys, timerName } from '../src/shared/timerOrder';
 import { dueNotices, eventTime, siegeDelay } from '../src/shared/schedule';
 import { DEFAULT_SETTINGS, DEFAULT_TIMERS, type CustomTimer, type TrainingRun } from '../src/shared/types';
 import { change } from '../src/renderer/src/components/training';
@@ -193,6 +194,39 @@ describe('timetable', () => {
     expect(rows[1].text).toBe('1 min 00 s');
     expect(countdown(9_700_000)).toBe('2 h 41 min');
     expect(bossStatus({ id: 1, alive: false, at: T0, readAt: T0 }, T0 + 1)).toEqual({ kind: 'due' });
+  });
+});
+
+describe('order and highlight of the timers', () => {
+  const rows = (more: Partial<typeof DEFAULT_TIMERS>, now = T0 + 5 * 60_000) =>
+    timerRows({ settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, shown: ['shugo', 'invasion', 'rift'], bossAlerts: [101021], ...more } }, fieldBosses: [] }, now);
+
+  it('keeps your order whatever is on or sooner', () => {
+    const order = ['rift', 'boss101021', 'shugo'];
+    // T0 + 1 min: Shugo Festival is on
+    expect(rows({ sort: 'manual', order }, T0 + 60_000).map((r) => r.key)).toEqual(['rift', 'boss101021', 'shugo', 'invasion']);
+    expect(rows({ sort: 'manual', order, rows: 2 }).map((r) => r.key)).toEqual(['rift', 'boss101021']);
+    expect(rows({ sort: 'time', order }).map((r) => r.key)).toEqual(['invasion', 'shugo', 'rift', 'boss101021']);
+  });
+
+  it('moves a timer and keeps the places of hidden ones', () => {
+    const keys = timerKeys({ shown: ['shugo', 'invasion', 'rift'], custom: [], bossAlerts: [], order: ['rift', 'kaira', 'shugo'] });
+    expect(keys).toEqual(['rift', 'shugo', 'invasion']);
+    expect(moveKey(keys, 'invasion', 0)).toEqual(['invasion', 'rift', 'shugo']);
+    expect(moveKey(keys, 'rift', 1)).toEqual(['shugo', 'rift', 'invasion']);
+    expect(savedOrder(moveKey(keys, 'invasion', 0), ['rift', 'kaira', 'shugo'])).toEqual(['invasion', 'rift', 'shugo', 'kaira']);
+    expect(timerName('boss101021', [])).toBe('Eternal Gartua');
+  });
+
+  it('highlights the chosen timers, and any just before its start', () => {
+    const marks = { rift: '#112233', invasion: '#445566' };
+    // Dimensional Invasion starts at T0 + 30 min
+    const colors = (now: number) => Object.fromEntries(rows({ marks, soonMin: 5, soonColor: '#ff0000' }, now).map((r) => [r.key, r.mark]));
+    expect(colors(T0 + 24 * 60_000)).toMatchObject({ rift: '#112233', invasion: '#445566' });
+    expect(colors(T0 + 24 * 60_000).shugo).toBeUndefined();
+    expect(colors(T0 + 26 * 60_000)).toMatchObject({ rift: '#112233', invasion: '#ff0000' });
+    expect(colors(T0 + 31 * 60_000)).toMatchObject({ invasion: '#445566' });
+    expect(rows({}, T0 + 29 * 60_000).every((r) => r.mark === undefined)).toBe(true);
   });
 });
 

@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { bossName, bossRegionName, bossStatus } from '@shared/fieldBosses';
 import { customNext } from '@shared/customTimers';
 import { dueNotices, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
+import { bossKey, customKey, inOrder } from '@shared/timerOrder';
 import type { OverlaySnapshot } from '@shared/types';
 import { compact } from '../format';
 import { speak } from './floaters';
@@ -36,16 +37,22 @@ export function useNow(): number {
   return now;
 }
 
+/** The first colour of a highlighted timer. */
+export const DEFAULT_TIMER_MARK = '#4fd8c8';
+
 interface TimerRow {
   key: string;
   name: string;
   text: string;
   on: boolean;
   sort: number;
+  /** Highlight colour. */
+  mark?: string;
 }
 
 export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'>, now: number): TimerRow[] {
   const cfg = snap.settings.timers;
+  const manual = cfg.sort === 'manual';
   const rows: TimerRow[] = cfg.shown.map((id) => {
     const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
     return t.openUntil !== null
@@ -54,7 +61,7 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
   });
   for (const t of cfg.custom) {
     const next = t.shown ? customNext(t, now) : null;
-    if (next !== null) rows.push({ key: `custom:${t.id}`, name: t.name, text: countdown(next - now), on: false, sort: next });
+    if (next !== null) rows.push({ key: customKey(t.id), name: t.name, text: countdown(next - now), on: false, sort: next });
   }
   // bosses whose map was not opened yet, by region: the window says which one to open
   const unread = new Map<string, number[]>();
@@ -62,12 +69,17 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
     const status = bossStatus(snap.fieldBosses.find((b) => b.id === id), now);
     if (status.kind === 'unknown') {
       const region = bossRegionName(id);
+      // in your own order each keeps its place
+      if (manual) {
+        rows.push({ key: bossKey(id), name: bossName(id), text: `otwórz mapę: ${region}`, on: false, sort: Infinity });
+        continue;
+      }
       unread.set(region, [...(unread.get(region) ?? []), id]);
       continue;
     }
     const waiting = status.kind === 'waiting';
     rows.push({
-      key: `boss${id}`,
+      key: bossKey(id),
       name: bossName(id),
       text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? 'żyje' : status.kind === 'dead' ? 'zabity, gra nie podaje czasu' : 'powinien już być',
       on: status.kind === 'alive' || status.kind === 'due',
@@ -75,14 +87,20 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
     });
   }
   const hints = [...unread].map(([region, ids]): TimerRow => ({
-    key: `unread:${region}`,
+    key: ids.length === 1 ? bossKey(ids[0]) : `unread:${region}`,
     name: ids.length === 1 ? bossName(ids[0]) : `Bossowie (${ids.length})`,
     text: `otwórz mapę: ${region}`,
     on: false,
     sort: Infinity,
   }));
+  const soon = (r: TimerRow): boolean => !r.on && r.sort > now && r.sort - now <= cfg.soonMin * 60_000;
+  const marked = (list: TimerRow[]): TimerRow[] => list.map((r) => ({ ...r, mark: soon(r) ? cfg.soonColor : cfg.marks[r.key] }));
+  if (manual) {
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    return marked(inOrder([...byKey.keys()], cfg.order).flatMap((k) => byKey.get(k) ?? []).slice(0, cfg.rows));
+  }
   // the hints keep their place even when the events fill the window
-  return [...rows.sort((a, b) => a.sort - b.sort).slice(0, Math.max(1, cfg.rows - hints.length)), ...hints].slice(0, cfg.rows);
+  return marked([...rows.sort((a, b) => a.sort - b.sort).slice(0, Math.max(1, cfg.rows - hints.length)), ...hints].slice(0, cfg.rows));
 }
 
 export function TimersFloater({ snap }: { snap: OverlaySnapshot }) {
@@ -105,9 +123,13 @@ export function TimersFloater({ snap }: { snap: OverlaySnapshot }) {
       ) : (
         <ul className="m-0 flex list-none flex-col gap-1 px-2.5 py-2">
           {rows.map((r) => (
-            <li key={r.key} className="flex items-baseline justify-between gap-3 text-[12px]">
+            <li
+              key={r.key}
+              className={`flex items-baseline justify-between gap-3 text-[12px] ${r.mark ? '-mx-1.5 rounded-[5px] px-1.5 py-0.5' : ''}`}
+              style={r.mark ? { background: `color-mix(in oklab, ${r.mark} 26%, transparent)`, boxShadow: `inset 0 0 0 1px ${r.mark}` } : undefined}
+            >
               <span className="min-w-0 truncate font-semibold text-ink">{r.name}</span>
-              <span className={`num shrink-0 font-bold ${r.on ? 'text-good' : 'text-accent'}`}>{r.text}</span>
+              <span className={`num shrink-0 font-bold ${r.mark ? 'text-ink' : r.on ? 'text-good' : 'text-accent'}`}>{r.text}</span>
             </li>
           ))}
         </ul>
