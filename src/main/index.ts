@@ -207,7 +207,14 @@ function main(): void {
    */
   const unknownMonsters = new Set<number>();
   let monsterMap: number | null = null;
+  let lastWorldMap = '';
   const noteUnknownMonster = (ev: GameEvent): void => {
+    if (ev.t === 'fieldBosses') {
+      const line = `world map: ${ev.mapId}, bosses ${ev.bosses.length}`;
+      if (line !== lastWorldMap) log.info(line);
+      lastWorldMap = line;
+      return;
+    }
     if (ev.t === 'mapLoad') {
       monsterMap = ev.mapId;
       log.info(`map: ${ev.mapId}${knownDungeon(ev.mapId) ? ' (dungeon)' : ''}`);

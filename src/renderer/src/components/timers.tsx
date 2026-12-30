@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { bossName, bossStatus } from '@shared/fieldBosses';
+import { bossName, bossRegionName, bossStatus } from '@shared/fieldBosses';
 import { customNext } from '@shared/customTimers';
-import { dueNotices, eventTime, EVENT_NAMES, openText } from '@shared/schedule';
+import { dueNotices, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
 import type { OverlaySnapshot } from '@shared/types';
 import { compact } from '../format';
 import { speak } from './floaters';
@@ -47,7 +47,7 @@ interface TimerRow {
 export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'>, now: number): TimerRow[] {
   const cfg = snap.settings.timers;
   const rows: TimerRow[] = cfg.shown.map((id) => {
-    const t = eventTime(id, cfg.region, now);
+    const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
     return t.openUntil !== null
       ? { key: id, name: EVENT_NAMES[id], text: `${openText(id)}, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
       : { key: id, name: EVENT_NAMES[id], text: countdown(t.next - now), on: false, sort: t.next };
@@ -56,19 +56,33 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
     const next = t.shown ? customNext(t, now) : null;
     if (next !== null) rows.push({ key: `custom:${t.id}`, name: t.name, text: countdown(next - now), on: false, sort: next });
   }
+  // bosses whose map was not opened yet, by region: the window says which one to open
+  const unread = new Map<string, number[]>();
   for (const id of cfg.bossAlerts) {
     const status = bossStatus(snap.fieldBosses.find((b) => b.id === id), now);
-    if (status.kind === 'unknown') continue;
+    if (status.kind === 'unknown') {
+      const region = bossRegionName(id);
+      unread.set(region, [...(unread.get(region) ?? []), id]);
+      continue;
+    }
     const waiting = status.kind === 'waiting';
     rows.push({
       key: `boss${id}`,
       name: bossName(id),
-      text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? 'żyje' : 'powinien już być',
-      on: !waiting,
-      sort: waiting ? now + status.leftMs : 1,
+      text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? 'żyje' : status.kind === 'dead' ? 'zabity, gra nie podaje czasu' : 'powinien już być',
+      on: status.kind === 'alive' || status.kind === 'due',
+      sort: waiting ? now + status.leftMs : status.kind === 'dead' ? Number.MAX_SAFE_INTEGER : 1,
     });
   }
-  return rows.sort((a, b) => a.sort - b.sort).slice(0, cfg.rows);
+  const hints = [...unread].map(([region, ids]): TimerRow => ({
+    key: `unread:${region}`,
+    name: ids.length === 1 ? bossName(ids[0]) : `Bossowie (${ids.length})`,
+    text: `otwórz mapę: ${region}`,
+    on: false,
+    sort: Infinity,
+  }));
+  // the hints keep their place even when the events fill the window
+  return [...rows.sort((a, b) => a.sort - b.sort).slice(0, Math.max(1, cfg.rows - hints.length)), ...hints].slice(0, cfg.rows);
 }
 
 export function TimersFloater({ snap }: { snap: OverlaySnapshot }) {

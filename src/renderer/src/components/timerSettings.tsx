@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BOSS_REGIONS, bossStatus, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
-import { EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
+import { EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
 import type { FlightSettings, OverlaySnapshot, PvpSessionSettings, TimersSettings, TrainingSettings } from '@shared/types';
 import { CustomTimerSection } from './customTimerSettings';
 import { playStreak } from './pvpSession';
@@ -79,7 +79,7 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           </thead>
           <tbody>
             {EVENT_IDS.map((id) => {
-              const t = eventTime(id, cfg.region, now);
+              const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
               const a = alertOf(id);
               const name = EVENT_NAMES[id];
               return (
@@ -122,6 +122,7 @@ function FieldBossSection({ snap, now, set }: { snap: OverlaySnapshot; now: numb
   const q = query.trim().toLowerCase();
   const states = new Map(snap.fieldBosses.map((b) => [b.id, b]));
   const list = FIELD_BOSSES.filter((b) => (q ? b.name.toLowerCase().includes(q) : region === 'followed' ? cfg.bossAlerts.includes(b.id) : b.region === region));
+  const unread = !q && region !== 'followed' && list.every((b) => !states.has(b.id));
   return (
     <Section title="Bossowie polowi">
       <p className="m-0 mb-2 max-w-[62ch] text-[12px] leading-relaxed text-ink-dim">Czasy odrodzeń podaje gra. Otwórz w grze mapę świata danego regionu, a lista się uzupełni i będzie odliczać dalej sama.</p>
@@ -145,6 +146,11 @@ function FieldBossSection({ snap, now, set }: { snap: OverlaySnapshot; now: numb
       <Row title="Powiadom przed odrodzeniem" hint="Dla śledzonych bossów. Drugie powiadomienie jest w chwili odrodzenia.">
         <LeadSelect label="Ile minut przed odrodzeniem bossa" value={cfg.bossLeadMin} onChange={(v) => set({ bossLeadMin: v })} />
       </Row>
+      {unread && (
+        <p className="m-0 my-2 rounded-[6px] bg-accent/12 px-3 py-2 text-[12.5px] text-ink" role="status">
+          Nie mam jeszcze czasów z tej mapy. Otwórz w grze mapę świata i wybierz region {BOSS_REGIONS[region]}, wystarczy raz.
+        </p>
+      )}
       {list.length === 0 ? (
         <p className="m-0 py-3 text-[12px] text-ink-mute">{q ? 'Nie ma takiego bossa.' : 'Nie śledzisz jeszcze żadnego bossa.'}</p>
       ) : (
@@ -172,6 +178,8 @@ function FieldBossSection({ snap, now, set }: { snap: OverlaySnapshot; now: numb
                       <span className="text-ink">za {countdown(s.leftMs)}</span>
                     ) : s.kind === 'due' ? (
                       <span className="font-bold text-accent">powinien już być</span>
+                    ) : s.kind === 'dead' ? (
+                      <span className="text-ink-dim">zabity, gra nie podaje czasu</span>
                     ) : (
                       <span className="text-ink-mute">nieznany</span>
                     )}

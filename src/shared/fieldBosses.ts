@@ -115,6 +115,12 @@ export function bossRegion(id: number): BossRegion | null {
   return null;
 }
 
+/** The region of a boss as the settings and hints call it. */
+export const bossRegionName = (id: number): string => {
+  const region = bossRegion(id);
+  return region ? BOSS_REGIONS[region] : 'świat';
+};
+
 export const bossName = (id: number): string => BY_ID.get(id)?.name ?? `Boss #${id}`;
 
 /** What the world map said about one boss. Times are on this computer's clock. */
@@ -127,12 +133,12 @@ export interface FieldBossState {
   readAt: number;
 }
 
-export type BossStatus = { kind: 'unknown' } | { kind: 'alive' } | { kind: 'waiting'; leftMs: number } | { kind: 'due' };
+export type BossStatus = { kind: 'unknown' } | { kind: 'dead' } | { kind: 'alive' } | { kind: 'waiting'; leftMs: number } | { kind: 'due' };
 
-/** alive = it stood there when the map was read; due = its time came since then, nobody looked yet. */
+/** unknown = its map was not read; dead = the map gave no time for it; alive = it stood there when the map was read; due = its time came since then, nobody looked yet. */
 export function bossStatus(state: FieldBossState | undefined, now: number): BossStatus {
   if (!state) return { kind: 'unknown' };
   if (state.alive) return { kind: 'alive' };
-  if (state.at === null) return { kind: 'unknown' };
+  if (state.at === null) return { kind: 'dead' };
   return state.at > now ? { kind: 'waiting', leftMs: state.at - now } : { kind: 'due' };
 }

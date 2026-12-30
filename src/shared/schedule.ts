@@ -72,10 +72,17 @@ const RULES: Record<EventId, Rule> = {
   argo: { times: every(at(10, 30), 720) },
   artifactSiege: { times: [at(21)], days: [4, 6], openMin: 30 },
   siegeBosses: { times: [at(21, 30)], days: [4, 6], openMin: 30 },
-  // Thursday and Saturday 20:30 (patch notes of 2026-12-30)
-  middleSiegeBosses: { times: [at(20, 30)], days: [4, 6], openMin: 30 },
+  middleSiegeBosses: { times: [at(21, 30)], days: [4, 6], openMin: 30 },
   nahma: { times: [at(21)], days: [0, 5], openMin: 30 },
 };
+
+/** The Abyss siege events start some minutes later for some groups of servers. The world map gives the exact time of their bosses, and with it
+ * the delay of your server: boss id of the map -> its hour without a delay. */
+const SIEGE_EVENTS: readonly EventId[] = ['artifactSiege', 'siegeBosses', 'middleSiegeBosses', 'nahma'];
+const SIEGE_BOSSES = new Map([
+  ...[2003, 2004, 2005, 2201, 2202].map((id): [number, number] => [id, at(21)]),
+  ...[2006, 2007, 2008, 2203, 2204, 2205].map((id): [number, number] => [id, at(21, 30)]),
+]);
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 /** What the clocks in that zone show, as if it were UTC. */
@@ -104,11 +111,29 @@ export interface EventTime {
 }
 
 const DAY_MS = 86_400_000;
+
+/** Minutes your server starts that event after its usual hour, from the newest world map read; 0 when none was read. */
+export function siegeDelay(id: EventId, region: ScheduleRegion, bosses: readonly FieldBossState[]): number {
+  if (!SIEGE_EVENTS.includes(id)) return 0;
+  let delay = 0;
+  let newest = -Infinity;
+  for (const b of bosses) {
+    const usual = SIEGE_BOSSES.get(b.id);
+    if (usual === undefined || b.at === null || b.readAt <= newest) continue;
+    const minute = Math.round((wallClock(b.at, SCHEDULE_REGIONS[region].timeZone) % DAY_MS) / 60_000);
+    // further off is another region picked in the settings, or not a siege
+    if (Math.abs(minute - usual) > 90) continue;
+    delay = minute - usual;
+    newest = b.readAt;
+  }
+  return delay;
+}
+
 const cache = new Map<string, EventTime & { from: number; until: number }>();
 
 /** `slot` keeps apart callers that ask about different moments, so they do not throw out each other's result. */
-export function eventTime(id: EventId, region: ScheduleRegion, now: number, slot = ''): EventTime {
-  const key = `${region}:${id}:${slot}`;
+export function eventTime(id: EventId, region: ScheduleRegion, now: number, delayMin = 0, slot = ''): EventTime {
+  const key = `${region}:${id}:${delayMin}:${slot}`;
   const kept = cache.get(key);
   // good until the next start or close, unless the clock was turned back
   if (kept && now < kept.until && now >= kept.from) return { next: kept.next, openUntil: kept.openUntil };
@@ -121,7 +146,7 @@ export function eventTime(id: EventId, region: ScheduleRegion, now: number, slot
     const day = midnight + d * DAY_MS;
     if (rule.days && !rule.days.includes(new Date(day).getUTCDay())) continue;
     rule.times.forEach((minutes, i) => {
-      const start = fromWallClock(day + minutes * 60_000, zone);
+      const start = fromWallClock(day + (minutes + delayMin) * 60_000, zone);
       const open = typeof rule.openMin === 'number' ? rule.openMin : (rule.openMin?.[i] ?? 0);
       if (start > now) next = Math.min(next, start);
       else if (start + open * 60_000 > now) openUntil = start + open * 60_000;
@@ -168,7 +193,7 @@ export function dueNotices(
   };
   for (const id of EVENT_IDS) {
     const a = cfg.events[id];
-    if (a?.on) repeated(id, EVENT_NAMES[id], a, (after, slot) => eventTime(id, cfg.region, after, slot).next, id === 'battlefield' ? 'otwiera zapisy' : 'właśnie się zaczyna');
+    if (a?.on) repeated(id, EVENT_NAMES[id], a, (after, slot) => eventTime(id, cfg.region, after, siegeDelay(id, cfg.region, bosses), slot).next, id === 'battlefield' ? 'otwiera zapisy' : 'właśnie się zaczyna');
   }
   for (const t of cfg.custom ?? []) if (t.alert.on) repeated(`custom:${t.id}`, t.name, t.alert, (after) => customNext(t, after), 'już teraz');
   for (const b of bosses) {

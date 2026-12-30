@@ -8,7 +8,7 @@ import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 import { salvageSettings } from '../src/main/store';
 import { bossStatus, FIELD_BOSSES } from '../src/shared/fieldBosses';
 import { customNext, customProblem, customText } from '../src/shared/customTimers';
-import { dueNotices, eventTime } from '../src/shared/schedule';
+import { dueNotices, eventTime, siegeDelay } from '../src/shared/schedule';
 import { DEFAULT_SETTINGS, DEFAULT_TIMERS, type CustomTimer, type TrainingRun } from '../src/shared/types';
 import { change } from '../src/renderer/src/components/training';
 import { countdown, timerRows } from '../src/renderer/src/components/timers';
@@ -144,10 +144,25 @@ describe('timetable', () => {
     expect(eventTime('siegeBosses', 'eu', Date.UTC(2026, 6, 2, 12)).next).toBe(Date.UTC(2026, 6, 2, 19, 30));
   });
 
-  it('has the bosses of the middle Abyss on Thursday and Saturday at 20:30', () => {
-    const thursday = Date.UTC(2026, 11, 31, 19, 30);
-    expect(eventTime('middleSiegeBosses', 'eu', T0).next).toBe(thursday);
-    expect(eventTime('middleSiegeBosses', 'eu', thursday).next).toBe(thursday + 2 * 86_400_000);
+  it('starts the Abyss sieges when the world map says your server does', () => {
+    // as the map gave them on 2026-12-30: Nahma on Friday 21:10, the others on Thursday 21:40 (Berlin)
+    const read = [{ id: 2201, alive: false, at: Date.UTC(2027, 0, 1, 20, 10), readAt: T0 }, { id: 2203, alive: false, at: Date.UTC(2026, 11, 31, 20, 40), readAt: T0 }];
+    const next = (id: 'nahma' | 'middleSiegeBosses' | 'artifactSiege' | 'shugo', bosses = read): number => eventTime(id, 'eu', T0, siegeDelay(id, 'eu', bosses)).next;
+    expect(next('nahma')).toBe(read[0].at);
+    expect(next('middleSiegeBosses')).toBe(read[1].at);
+    expect(next('artifactSiege')).toBe(Date.UTC(2026, 11, 31, 20, 10));
+    expect(next('artifactSiege', [])).toBe(Date.UTC(2026, 11, 31, 20, 0));
+    expect(next('shugo')).toBe(T0 + 3_600_000);
+  });
+
+  it('says which map to open for a tracked boss without a time', () => {
+    const ids = FIELD_BOSSES.filter((b) => b.region === 'verteron').map((b) => b.id);
+    const rows = (bossAlerts: number[]) => timerRows({ settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, bossAlerts, rows: 3 } }, fieldBosses: [] }, T0).map((r) => [r.name, r.text]);
+    expect(rows([101021])).toHaveLength(3);
+    expect(rows([101021])[2]).toEqual(['Eternal Gartua', 'otwórz mapę: Verteron']);
+    const kaira = { settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, shown: [], bossAlerts: [2002] } }, fieldBosses: [{ id: 2002, alive: false, at: null, readAt: T0 }] };
+    expect(timerRows(kaira, T0)).toMatchObject([{ name: 'Watcher Kaira', text: 'zabity, gra nie podaje czasu', on: false }]);
+    expect(rows(ids.slice(0, 4))[2]).toEqual(['Bossowie (4)', 'otwórz mapę: Verteron']);
   });
 
   it('knows an event that is on', () => {
