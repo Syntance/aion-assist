@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { bossName, bossRegionName, bossStatus } from '@shared/fieldBosses';
 import { customNext } from '@shared/customTimers';
-import { dueNotices, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
+import { breakText, dueNotices, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
 import { bossKey, customKey, inOrder } from '@shared/timerOrder';
 import type { OverlaySnapshot } from '@shared/types';
 import { compact } from '../format';
@@ -57,7 +57,7 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
     const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
     return t.openUntil !== null
       ? { key: id, name: EVENT_NAMES[id], text: `${openText(id)}, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
-      : { key: id, name: EVENT_NAMES[id], text: countdown(t.next - now), on: false, sort: t.next };
+      : { key: id, name: EVENT_NAMES[id], text: breakText(id, t.next, now) ?? countdown(t.next - now), on: false, sort: t.next };
   });
   for (const t of cfg.custom) {
     const next = t.shown ? customNext(t, now) : null;

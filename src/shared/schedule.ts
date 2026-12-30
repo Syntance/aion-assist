@@ -1,4 +1,4 @@
-import { customNext } from './customTimers';
+import { customNext, localParts } from './customTimers';
 import { bossName, type FieldBossState } from './fieldBosses';
 import type { CustomTimer } from './types';
 
@@ -155,6 +155,9 @@ export function eventTime(id: EventId, region: ScheduleRegion, now: number, dela
   cache.set(key, { next, openUntil, from: now, until: Math.min(next, openUntil ?? Infinity) });
   return { next, openUntil };
 }
+
+/** Abyss Outland runs every half hour, but only in two windows a day. Between them: "przerwa do 20:10" (this computer's clock), else null. */
+export const breakText = (id: EventId, next: number, now: number): string | null => (id === 'outland' && next - now > 30 * 60_000 ? `przerwa do ${localParts(next).time}` : null);
 
 export interface EventAlert {
   on: boolean;

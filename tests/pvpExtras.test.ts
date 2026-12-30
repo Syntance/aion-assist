@@ -289,6 +289,14 @@ describe('Abyss Outland', () => {
     expect(eventTime('outland', 'nae', Date.UTC(2026, 11, 30, 12)).next).toBe(Date.UTC(2026, 11, 30, 16, 10));
   });
 
+  it('names the break between its two windows', () => {
+    const text = (now: number) => timerRows({ settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, shown: ['outland'] } }, fieldBosses: [] }, now)[0].text;
+    const local = new Date(at(20, 10));
+    expect(text(at(13, 41))).toBe(`przerwa do ${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`);
+    expect(text(at(13, 10))).toBe('30 min 00 s');
+    expect(text(at(19, 50))).toBe('20 min 00 s');
+  });
+
   it('is told ahead even by as long as the gap between two of them', () => {
     const cfg = { ...DEFAULT_TIMERS, events: { outland: { on: true, leadMin: 30, atStart: true } } };
     expect(dueNotices(cfg, [], at(12, 10) - 500, at(12, 10) + 500).map((n) => n.text)).toEqual(['Abyss Outland za 30 minut', 'Abyss Outland właśnie się zaczyna']);

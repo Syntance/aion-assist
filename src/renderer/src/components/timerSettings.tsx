@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BOSS_REGIONS, bossStatus, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
-import { EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
+import { breakText, EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
 import { customKey } from '@shared/timerOrder';
 import type { FlightSettings, OverlaySnapshot, PvpSessionSettings, TimersSettings, TrainingSettings } from '@shared/types';
 import { CustomTimerSection } from './customTimerSettings';
@@ -95,7 +95,7 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
                   <td className="py-2 pr-3 font-semibold text-ink">{name}</td>
                   <td className="num py-2 pr-3 whitespace-nowrap text-ink-dim">
                     {t.openUntil !== null && <span className="mr-2 font-bold text-good">{openText(id)}</span>}
-                    {countdown(t.next - now)}
+                    {breakText(id, t.next, now) ?? countdown(t.next - now)}
                   </td>
                   <td className="py-2 pr-3">
                     <Switch label={`${name}: pokaż w oknie`} checked={cfg.shown.includes(id)} onChange={(v) => set({ shown: v ? [...cfg.shown, id] : cfg.shown.filter((x) => x !== id) })} />
