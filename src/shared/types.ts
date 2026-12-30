@@ -325,16 +325,19 @@ export const enemySchema = z.object({
 export type EnemySettings = z.infer<typeof enemySchema>;
 export const DEFAULT_ENEMY: EnemySettings = enemySchema.parse({});
 
+/** Parts of the PvP session window that fold: your side and the opponents. */
+const pvpSectionSchema = z.enum(['mine', 'theirs']);
+export type PvpSection = z.infer<typeof pvpSectionSchema>;
+
 /** The PvP session window and the sounds of a kill streak. */
 export const pvpSessionSchema = z.object({
   showDamage: z.boolean().default(true),
-  /** The battlefield's score list. */
-  showScores: z.boolean().default(true),
-  scoreRows: z.number().int().min(3).max(30).default(10),
   showAp: z.boolean().default(true),
   /** A sound for every kill of yours, higher with each one in a row. */
   streakSound: z.boolean().default(true),
   streakVolume: z.number().min(0).max(1).default(0.5),
+  /** The sections shut by you. */
+  folded: z.array(pvpSectionSchema).max(2).default([]),
 });
 export type PvpSessionSettings = z.infer<typeof pvpSessionSchema>;
 export const DEFAULT_PVP_SESSION: PvpSessionSettings = pvpSessionSchema.parse({});
@@ -1030,6 +1033,8 @@ export interface HistoryData {
   runs: RunSummary[];
   /** PvP fights, newest first. */
   pvp: EncounterSummary[];
+  /** Battlefields, newest first. */
+  battles: PvpBattle[];
   names: NamesData;
   /** Lifetime record per player (kills = wins, deaths = losses, assists); never reset. */
   rivals: Record<string, RivalRecord>;
@@ -1256,8 +1261,6 @@ export interface KillEntry {
   victim: string;
   /** Skill id of the killing blow when the game sent it. */
   skill: number | null;
-  /** Entered by hand (the game sent no record). */
-  manual?: boolean;
 }
 
 /** Your last final death, shown in a pop-up for a short while. */
@@ -1272,8 +1275,6 @@ export interface DeathSnapshot {
   candidates: string[];
 }
 
-export type KdaAction = 'kill' | 'death' | 'assist' | 'undo';
-export const kdaActionSchema = z.enum(['kill', 'death', 'assist', 'undo']);
 
 /** One player of the battlefield's score list; name null = not seen (or hidden by the game). */
 export interface PvpScore {
@@ -1300,6 +1301,15 @@ export interface PvpSessionView {
   lastKiller: string | null;
   /** Abyss Points gained on this map. */
   apGained: number;
+}
+
+/** A battlefield's score list, saved in the PvP history; best first. */
+export interface PvpBattle {
+  id: string;
+  startedAt: number;
+  /** The last change of the scores seen. */
+  endedAt: number;
+  mapId: number | null;
   scores: PvpScore[];
 }
 
@@ -1436,14 +1446,12 @@ export interface OverlayApi {
   getHistory(): Promise<HistoryData>;
   getEncounter(id: string): Promise<EncounterRecord | null>;
   setName(kind: NameKind, key: string, name: string): void;
-  /** Deletes a saved boss run, a single fight, a PvP fight, or all PvP fights of one day ("2026-11-16") from the history. */
-  deleteHistory(kind: 'run' | 'encounter' | 'pvpday' | 'training', id: string): void;
+  /** Deletes a saved boss run, a single fight, a PvP fight, a battlefield, or all PvP of one day ("2026-11-16") from the history. */
+  deleteHistory(kind: 'run' | 'encounter' | 'pvpday' | 'battle' | 'training', id: string): void;
   /** A text box has (or lost) focus: the overlay window becomes focusable so it can take keystrokes. */
   setTextInput(on: boolean): void;
   /** Quits the whole app (from the taskbar window). */
   quitApp(): void;
-  /** Manual K/D correction against one player: add a kill, add a death, or undo the last manual entry. */
-  adjustKda(name: string, action: KdaAction): void;
   /** Every pet with its rank, souls and how to get it (the pet finder window). */
   getPets(): Promise<PetRow[]>;
   /** Opens the folder with the app's data and logs. */

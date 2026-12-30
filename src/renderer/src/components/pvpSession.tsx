@@ -1,11 +1,10 @@
 import { useContext, useEffect, useRef } from 'react';
 import type { OverlaySnapshot } from '@shared/types';
 import { clock, compact, grouped } from '../format';
-import { ClassIcon } from './ClassIcon';
-import { CLASS_VAR } from './effects';
 import { Panel, PreviewContext } from './Panel';
+import { PvpFight } from './pvpFight';
 
-/** The PvP outing at a glance: K/D/A, damage both ways, Abyss Points and, on a battlefield, the score list. */
+/** The PvP outing at a glance: K/D/A, damage both ways, Abyss Points and the current player fight. */
 
 function Count({ value, label, tone }: { value: number; label: string; tone: string }) {
   return (
@@ -16,16 +15,49 @@ function Count({ value, label, tone }: { value: number; label: string; tone: str
   );
 }
 
-export function PvpSessionFloater({ snap }: { snap: OverlaySnapshot }) {
+/** Today's K/D/A (saved with the day) and the way to the saved player fights. */
+function SessionFooter({ snap, historyOpen, onHistory }: { snap: OverlaySnapshot; historyOpen: boolean; onHistory?: () => void }) {
+  const { kills, deaths, assists } = snap.pvp;
+  return (
+    <footer className="mt-auto flex items-center justify-between gap-2 border-t border-line bg-panel-head px-2.5 py-1.5 text-[11px] text-ink-dim">
+      <span className="num whitespace-nowrap" title="Zabójstwa / zgony / asysty dzisiaj">
+        Dziś <b className="font-semibold text-good">{kills}</b> / <b className="font-semibold text-bad">{deaths}</b> / <b className="font-semibold text-ink">{assists}</b>
+      </span>
+      <button
+        type="button"
+        aria-pressed={historyOpen}
+        title="Historia PvP"
+        onClick={onHistory}
+        className={`flex h-6 items-center gap-1.5 rounded-[6px] px-2 font-semibold ring-1 transition-[background-color,color] duration-150 ${
+          historyOpen ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-row text-ink-dim ring-line hover:text-ink'
+        }`}
+      >
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3M8 5v3.2l2.2 1.3" />
+        </svg>
+        Historia
+      </button>
+    </footer>
+  );
+}
+
+export function PvpSessionFloater({
+  snap,
+  onDetail,
+  onHistory,
+  historyOpen = false,
+}: {
+  snap: OverlaySnapshot;
+  onDetail?: (name: string, source: string) => void;
+  onHistory?: () => void;
+  historyOpen?: boolean;
+}) {
   const preview = useContext(PreviewContext);
   const cfg = snap.settings.pvpSession;
   const editMode = !preview && (snap.editMode || snap.altMode);
   const s = snap.pvp.session;
   if (!s && !editMode && !preview) return null;
   const all = (s?.dealt ?? 0) + (s?.taken ?? 0);
-  // your own place is always shown, also below the cut
-  const ranked = (s?.scores ?? []).map((p, i) => ({ ...p, place: i + 1 }));
-  const scores = ranked.filter((p, i) => i < cfg.scoreRows || p.isSelf);
   return (
     <Panel id="pvpSession" title="Sesja PvP" layout={snap.settings.panels.pvpSession} editMode={editMode} aside={s && s.durationMs > 0 && <span className="num">{clock(s.durationMs)}</span>}>
       {!s ? (
@@ -57,29 +89,7 @@ export function PvpSessionFloater({ snap }: { snap: OverlaySnapshot }) {
               </div>
             </div>
           )}
-          {cfg.showScores && scores.length > 0 && (
-            <table className="w-full border-collapse text-[12px]">
-              <caption className="sr-only">Wyniki pola bitwy: zabicia, śmierci, asysty</caption>
-              <tbody>
-                {scores.map((p) => (
-                  <tr key={p.id} className={p.isSelf ? 'font-bold text-accent' : ''}>
-                    <td className="num w-5 py-0.5 text-right text-ink-mute">{p.place}</td>
-                    <td className="py-0.5 pl-2">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <ClassIcon className={p.className} />
-                        <span className="truncate" style={p.isSelf ? undefined : { color: CLASS_VAR(p.className) }}>
-                          {p.name ?? 'Nieznany'}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="num py-0.5 text-right whitespace-nowrap">
-                      {p.kills} / {p.deaths} / {p.assists}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <PvpFight snap={snap} onDetail={onDetail} />
           {cfg.showAp && s.apGained > 0 && (
             <p className="num m-0 text-[12px] font-bold text-ink">
               +{grouped(s.apGained)} <span className="font-semibold text-ink-dim">Abyss Points na tej mapie</span>
@@ -87,6 +97,7 @@ export function PvpSessionFloater({ snap }: { snap: OverlaySnapshot }) {
           )}
         </div>
       )}
+      <SessionFooter snap={snap} historyOpen={historyOpen} onHistory={onHistory} />
     </Panel>
   );
 }

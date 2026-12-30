@@ -29,9 +29,9 @@ import {
   type LobbySnapshot,
   type MeterSnapshot,
   type PlayerCard,
+  type PvpBattle,
   type PvpRow,
   type DeathSnapshot,
-  type KdaAction,
   type KillEntry,
   type PingSnapshot,
   type PvpDuel,
@@ -146,6 +146,8 @@ export interface EngineOptions {
   trainingSec?: () => number | null;
   /** Called once for every finished fight (saved to the history). */
   onEncounter?: (record: EncounterRecord) => void;
+  /** A battlefield's scores changed, or it ended: the whole list so far, always under the same id. */
+  onBattle?: (battle: PvpBattle) => void;
   /** Starts a character lookup; returns false when lookups are switched off. */
   requestLookup?: (name: string, server: number | null) => boolean;
   /** How DPS is timed (the settings); default `own`. */
@@ -658,50 +660,6 @@ export class Engine {
     return this.odyleNow;
   }
 
-  /** Hand-entered correction against one player: +1 kill, +1 death, +1 assist, or undo the last manual entry of that kind. */
-  manualKda(name: string, action: KdaAction, now: number): void {
-    const me = this.selfName ?? SELF_FALLBACK_NAME;
-    if (action === 'undo') {
-      const log = (this.opts.store.killLog ??= []);
-      for (let i = log.length - 1; i >= 0; i--) {
-        const k = log[i];
-        if (!k || !k.manual || (k.kind === 'death' ? k.killer : k.victim) !== name) continue;
-        log.splice(i, 1);
-        this.markDuel(k, -1);
-        const day = this.opts.store.daily[dayKey(k.at)];
-        const rival = this.opts.store.rivals[name];
-        if (k.kind === 'kill') {
-          if (day) day.kills = Math.max(0, day.kills - 1);
-          if (rival) rival.wins = Math.max(0, rival.wins - 1);
-        } else if (k.kind === 'assist') {
-          if (day) day.assists = Math.max(0, day.assists - 1);
-          if (rival) rival.assists = Math.max(0, (rival.assists ?? 0) - 1);
-        } else {
-          if (day) day.deaths = Math.max(0, day.deaths - 1);
-          if (rival) rival.losses = Math.max(0, rival.losses - 1);
-        }
-        this.dirty = true;
-        return;
-      }
-      return;
-    }
-    const rival = this.rival(name, now);
-    if (action === 'kill') {
-      this.day(now).kills++;
-      rival.wins++;
-      this.logKill({ at: now, kind: 'kill', killer: me, victim: name, skill: null, manual: true });
-    } else if (action === 'assist') {
-      this.day(now).assists++;
-      rival.assists = (rival.assists ?? 0) + 1;
-      this.logKill({ at: now, kind: 'assist', killer: me, victim: name, skill: null, manual: true });
-    } else {
-      this.day(now).deaths++;
-      rival.losses++;
-      this.logKill({ at: now, kind: 'death', killer: name, victim: me, skill: null, manual: true });
-    }
-    this.dirty = true;
-  }
-
   private settlePendingKills(now: number): void {
     for (const [id, p] of this.pendingKills) {
       if (now - p.at < DEATH_FALLBACK_MS) continue;
@@ -799,7 +757,7 @@ export class Engine {
         break;
       }
       case 'arenaScore':
-        this.session.score(ev.scores);
+        if (this.session.score(ev.scores, now)) this.saveBattle();
         break;
       case 'partyList': {
         // the party finder list carries your own party before its roster comes (other meters fill their lobby from it):
@@ -999,6 +957,7 @@ export class Engine {
       case 'mapLoad':
         this.lastMapLoad = now;
         this.mapId = ev.mapId;
+        this.saveBattle(); // names that came after the last score
         this.session.map(ev.mapId);
         // A dungeon reloads its map after a wipe and between bosses: that is still the same run, so the
         // death count carries on. Only a different map, or a long gap, starts a new run.
@@ -1139,6 +1098,11 @@ export class Engine {
 
   resetMeter(): void {
     this.meter = null;
+  }
+
+  private saveBattle(): void {
+    const battle = this.session.battleRecord(this.selfCharId);
+    if (battle) this.opts.onBattle?.(battle);
   }
 
   /** Clears the current player fight and the session. Today's K/D/A is kept: it only starts over on a new day. */
@@ -1403,21 +1367,20 @@ export class Engine {
     else if (entry.kind === 'assist') this.session.assist(entry.at);
     else this.session.death(entry.killer, entry.at);
     if (log.length > KILL_LOG_MAX) log.splice(0, log.length - KILL_LOG_MAX);
-    this.markDuel(entry, 1);
+    this.markDuel(entry);
     this.dirty = true;
   }
 
-  /** Who killed whom in the current player fight, shown as markers on the opponent's row (delta -1 undoes a manual entry). */
-  private markDuel(entry: KillEntry, delta: number): void {
+  /** Who killed whom in the current player fight, shown as markers on the opponent's row. */
+  private markDuel(entry: KillEntry): void {
     const foe = entry.kind === 'death' ? entry.killer : entry.victim;
     if (this.isSelfName(foe)) return;
     const d = this.duel(foe, this.duels.get(foe)?.id ?? -3, entry.at);
-    if (entry.kind === 'kill') d.kills = Math.max(0, d.kills + delta);
+    if (entry.kind === 'kill') d.kills++;
     else if (entry.kind === 'death') {
-      d.deaths = Math.max(0, d.deaths + delta);
-      if (delta > 0) d.selfHp = 0;
-    }
-    else d.assists = Math.max(0, d.assists + delta);
+      d.deaths++;
+      d.selfHp = 0;
+    } else d.assists++;
   }
 
   private day(now: number): DailyRecord {
@@ -1814,7 +1777,7 @@ export class Engine {
     const today = this.opts.store.daily[dayKey(now)] ?? emptyDaily();
     const todayKey = dayKey(now);
     const feed = (this.opts.store.killLog ?? []).filter((k) => dayKey(k.at) === todayKey).slice(-PVP_FEED_SHOWN).reverse();
-    const base = { session: this.session.view(this.selfCharId, now), kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
+    const base = { session: this.session.view(now), kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
     const mine = this.pvpMine;
     const theirs = this.pvpTheirs;
     if (!mine || !theirs) {

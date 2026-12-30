@@ -34,7 +34,6 @@ const killSchema = z.object({
   killer: z.string(),
   victim: z.string(),
   skill: z.number().nullable(),
-  manual: z.boolean().optional(),
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

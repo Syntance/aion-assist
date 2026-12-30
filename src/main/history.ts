@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { dayKey } from '@shared/day';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
 import { UNKNOWN_SOURCE } from '@shared/opponents';
-import type { EncounterRecord, EncounterSummary, HistoryData, NameKind, NamesData, RunSummary } from '@shared/types';
+import { CLASS_NAMES } from '@shared/types';
+import type { EncounterRecord, EncounterSummary, HistoryData, NameKind, NamesData, PvpBattle, RunSummary } from '@shared/types';
 
 /**
  * Saved dungeon / boss history and the user-editable name dictionary, both plain JSON files
@@ -14,6 +15,7 @@ import type { EncounterRecord, EncounterSummary, HistoryData, NameKind, NamesDat
 const MAX_RUNS = 25;
 const MAX_ENCOUNTERS = 60;
 const MAX_PVP = 400;
+const MAX_BATTLES = 200;
 const RUN_GAP_MS = 45 * 60_000;
 
 interface Run {
@@ -35,6 +37,16 @@ function writeJson(file: string, data: unknown): void {
     console.error(`[history] save failed (${file}): ${(err as Error).message}`);
   }
 }
+
+const battleSchema = z.object({
+  id: z.string(),
+  startedAt: z.number(),
+  endedAt: z.number(),
+  mapId: z.number().nullable(),
+  scores: z.array(
+    z.object({ id: z.number(), name: z.string().nullable(), className: z.enum(CLASS_NAMES).nullable(), isSelf: z.boolean(), kills: z.number(), deaths: z.number(), assists: z.number() }),
+  ),
+});
 
 const dict = z.record(z.string(), z.string()).default({});
 const namesSchema = z.object({ skills: dict, npcs: dict, maps: dict, dungeons: dict });
@@ -91,6 +103,7 @@ export class NamesStore {
 export class HistoryStore {
   private runs: Run[] = [];
   private pvp: EncounterRecord[] = [];
+  private battles: PvpBattle[] = [];
   private readonly file: string;
   dirty = false;
 
@@ -106,6 +119,13 @@ export class HistoryStore {
         const pvp = (raw as { pvp?: unknown }).pvp;
         if (Array.isArray(pvp)) {
           this.pvp = pvp.filter((r): r is EncounterRecord => typeof r === 'object' && r !== null && Array.isArray((r as EncounterRecord).rows) && typeof (r as EncounterRecord).id === 'string');
+        }
+        const battles = (raw as { battles?: unknown }).battles;
+        if (Array.isArray(battles)) {
+          this.battles = battles.flatMap((b) => {
+            const parsed = battleSchema.safeParse(b);
+            return parsed.success ? [parsed.data] : [];
+          });
         }
         const runs = (raw as { runs?: unknown }).runs;
         if (Array.isArray(runs)) {
@@ -141,6 +161,20 @@ export class HistoryStore {
       this.runs.push({ id: `run-${rec.startedAt}`, startedAt: rec.startedAt, endedAt: end, mapId: rec.mapId, dungeonId: rec.dungeonId, encounters: [rec] });
       if (this.runs.length > MAX_RUNS) this.runs.shift();
     }
+    this.dirty = true;
+  }
+
+  /** Saves a battlefield, or replaces its earlier state. */
+  setBattle(battle: PvpBattle): void {
+    const at = this.battles.findIndex((b) => b.id === battle.id);
+    if (at >= 0) this.battles[at] = battle;
+    else this.battles.push(battle);
+    if (this.battles.length > MAX_BATTLES) this.battles.shift();
+    this.dirty = true;
+  }
+
+  deleteBattle(id: string): void {
+    this.battles = this.battles.filter((b) => b.id !== id);
     this.dirty = true;
   }
 
@@ -197,9 +231,10 @@ export class HistoryStore {
     this.dirty = true;
   }
 
-  /** Removes every PvP fight that started on the given local day ("2026-11-16"). */
+  /** Removes every PvP fight and battlefield that started on the given local day ("2026-11-16"). */
   deletePvpDay(day: string): void {
     this.pvp = this.pvp.filter((e) => dayKey(e.startedAt) !== day);
+    this.battles = this.battles.filter((b) => dayKey(b.startedAt) !== day);
     this.dirty = true;
   }
 
@@ -222,7 +257,7 @@ export class HistoryStore {
         encounters: r.encounters.map((e) => this.summarize(e)).reverse(),
       }))
       .reverse();
-    return { daily, kills, runs, pvp: this.pvp.map((e) => this.summarize(e)).reverse(), names, rivals, training: [] };
+    return { daily, kills, runs, pvp: this.pvp.map((e) => this.summarize(e)).reverse(), battles: [...this.battles].reverse(), names, rivals, training: [] };
   }
 
   encounter(id: string): EncounterRecord | null {
@@ -238,6 +273,6 @@ export class HistoryStore {
   save(): void {
     if (!this.persist || !this.dirty) return;
     this.dirty = false;
-    writeJson(this.file, { runs: this.runs, pvp: this.pvp });
+    writeJson(this.file, { runs: this.runs, pvp: this.pvp, battles: this.battles });
   }
 }

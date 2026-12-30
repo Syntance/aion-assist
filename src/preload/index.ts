@@ -38,7 +38,6 @@ const api: OverlayApi = {
   getPets: () => ipcRenderer.invoke(IPC.getPets),
   togglePetPin: (id) => ipcRenderer.send(IPC.togglePetPin, id),
   resetPetSession: () => ipcRenderer.send(IPC.resetPetSession),
-  adjustKda: (name, action) => ipcRenderer.send(IPC.adjustKda, name, action),
   setOverlayMode: (mode) => ipcRenderer.send(IPC.setOverlayMode, mode),
   importCatalog: () => ipcRenderer.invoke(IPC.importCatalog),
   toggleEditMode: () => ipcRenderer.send(IPC.toggleEdit),

@@ -11,8 +11,6 @@ interface Props {
   primary: string;
   secondary: ReactNode;
   badge?: ReactNode;
-  /** Extra controls (above the click overlay), e.g. manual K/D buttons. */
-  actions?: ReactNode;
   /** Lobby status colouring of the primary text. */
   tone?: 'leader' | 'ready' | 'waiting';
   /** Makes the row clickable (opens the per-skill detail). */
@@ -65,7 +63,7 @@ export function GearLine({ card }: { card: PlayerCard }) {
 
 const TONE = { leader: 'text-warm', ready: 'text-good', waiting: 'text-ink-dim' } as const;
 
-export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, actions, tone, onSelect, aside, heal }: Props) {
+export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, tone, onSelect, aside, heal }: Props) {
   const cls = card.className ?? 'unknown';
   return (
     <li
@@ -121,7 +119,6 @@ export function PlayerRow({ card, isSelf, fill, primary, secondary, badge, actio
           )}
         </span>
       </span>
-      {actions}
       <span className="num relative flex flex-col items-end">
         <span className={`text-[15px] font-bold leading-tight [text-shadow:0_1px_2px_oklch(0.1_0.02_255/0.8)] ${tone ? TONE[tone] : 'text-ink'}`}>{primary}</span>
         <span className="text-[10px] text-ink">{secondary}</span>

@@ -1,4 +1,4 @@
-import type { ClassName, PvpScore, PvpSessionView } from '@shared/types';
+import type { ClassName, PvpBattle, PvpScore, PvpSessionView } from '@shared/types';
 
 /**
  * One PvP outing: what you dealt and took, kills, deaths, assists and Abyss Points. It starts with the first trade of
@@ -29,6 +29,7 @@ export class PvpSession {
   private mapId: number | null = null;
   private points: number | null = null;
   private gained = 0;
+  private battle: { startedAt: number; endedAt: number } | null = null;
   private scores: { charId: number; kills: number; deaths: number; assists: number }[] = [];
   private readonly characters = new Map<number, { name: string; className: ClassName | null }>();
 
@@ -70,6 +71,7 @@ export class PvpSession {
     this.mapId = mapId;
     this.ended = true;
     this.gained = 0;
+    this.battle = null;
     this.scores = [];
   }
 
@@ -79,10 +81,31 @@ export class PvpSession {
     this.points = points;
   }
 
-  score(scores: readonly { charId: number; kills: number; deaths: number; assists: number }[]): void {
+  /** New scores of the battlefield you are on; whether anything changed. */
+  score(scores: readonly { charId: number; kills: number; deaths: number; assists: number }[], now: number): boolean {
     const byId = new Map(this.scores.map((s) => [s.charId, s]));
+    const same = scores.every((s) => {
+      const old = byId.get(s.charId);
+      return old !== undefined && old.kills === s.kills && old.deaths === s.deaths && old.assists === s.assists;
+    });
+    if (same) return false;
     for (const s of scores) byId.set(s.charId, s);
     this.scores = [...byId.values()];
+    this.battle ??= { startedAt: now, endedAt: now };
+    this.battle.endedAt = now;
+    return true;
+  }
+
+  /** The battlefield's score list for the history; null until somebody scored. */
+  battleRecord(selfCharId: number | null): PvpBattle | null {
+    if (!this.battle || !this.scores.some((s) => s.kills + s.deaths + s.assists > 0)) return null;
+    const scores: PvpScore[] = this.scores
+      .map(({ charId, ...score }) => {
+        const who = this.characters.get(charId);
+        return { id: charId, name: who?.name ?? null, className: who?.className ?? null, isSelf: charId === selfCharId, ...score };
+      })
+      .sort((a, b) => b.kills - a.kills || b.assists - a.assists || a.deaths - b.deaths);
+    return { id: `${this.battle.startedAt}-battle`, ...this.battle, mapId: this.mapId, scores };
   }
 
   /** Who a character id belongs to (score lists carry only the id). */
@@ -97,15 +120,9 @@ export class PvpSession {
     this.gained = 0;
   }
 
-  view(selfCharId: number | null, now: number): PvpSessionView | null {
+  view(now: number): PvpSessionView | null {
     const s = this.current;
-    const scores: PvpScore[] = this.scores
-      .map(({ charId, ...score }) => {
-        const who = this.characters.get(charId);
-        return { id: charId, name: who?.name ?? null, className: who?.className ?? null, isSelf: charId === selfCharId, ...score };
-      })
-      .sort((a, b) => b.kills - a.kills || b.assists - a.assists || a.deaths - b.deaths);
-    if (!s && scores.length === 0 && this.gained === 0) return null;
+    if (!s && this.gained === 0) return null;
     return {
       durationMs: s ? (this.ended ? s.lastAt : now) - s.startedAt : 0,
       dealt: s?.dealt ?? 0,
@@ -117,7 +134,6 @@ export class PvpSession {
       streak: s?.streak ?? 0,
       lastKiller: s?.lastKiller ?? null,
       apGained: this.gained,
-      scores,
     };
   }
 }

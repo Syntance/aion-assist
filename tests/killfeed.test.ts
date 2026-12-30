@@ -88,18 +88,6 @@ describe('who killed whom', () => {
     expect(e.pvpSnapshot(T0 + 5100)).toMatchObject({ kills: 1 });
   });
 
-  it('lets you add a kill or death by hand and undo it', () => {
-    const { e, store } = setup();
-    e.manualKda('Milenium', 'kill', T0);
-    e.manualKda('Milenium', 'death', T0 + 1000);
-    expect(e.pvpSnapshot(T0 + 2000)).toMatchObject({ kills: 1, deaths: 1 });
-    expect(store.rivals['Milenium']).toMatchObject({ wins: 1, losses: 1 });
-    expect(store.killLog?.every((k) => k.manual)).toBe(true);
-    e.manualKda('Milenium', 'undo', T0 + 2000); // removes the last manual entry (the death)
-    expect(e.pvpSnapshot(T0 + 3000)).toMatchObject({ kills: 1, deaths: 0 });
-    expect(store.rivals['Milenium']).toMatchObject({ wins: 1, losses: 0 });
-  });
-
   it('shows a death pop-up with the killer, and none for a death without a player', () => {
     const { e } = setup();
     e.apply({ t: 'kill', target: SELF, killerId: FOE, killerName: 'Milenium', killerServer: 2301, skill: 1 }, T0 + 1000);

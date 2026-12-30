@@ -5,6 +5,8 @@ import { PvpSession } from '../src/core/engine/pvpSession';
 import { TrainingRuns } from '../src/core/engine/training';
 import { characterKey, PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
+import { HistoryStore } from '../src/main/history';
+import { dayKey } from '../src/shared/day';
 import { salvageSettings } from '../src/main/store';
 import { bossStatus, FIELD_BOSSES } from '../src/shared/fieldBosses';
 import { customNext, customProblem, customText } from '../src/shared/customTimers';
@@ -92,7 +94,7 @@ describe('gauges, map and score packets', () => {
 describe('PvP session', () => {
   it('counts both ways and starts over with the first trade on another map', () => {
     const s = new PvpSession();
-    expect(s.view(null, T0)).toBeNull();
+    expect(s.view(T0)).toBeNull();
     s.map(1);
     s.abyssPoints(100);
     s.trade(1000, 0, T0);
@@ -100,20 +102,44 @@ describe('PvP session', () => {
     s.kill(T0 + 4000);
     s.kill(T0 + 4100);
     s.abyssPoints(350);
-    expect(s.view(null, T0 + 5000)).toMatchObject({ dealt: 4000, taken: 500, dps: 1000, kills: 2, streak: 2, apGained: 250 });
+    expect(s.view(T0 + 5000)).toMatchObject({ dealt: 4000, taken: 500, dps: 1000, kills: 2, streak: 2, apGained: 250 });
     s.death('Foe', T0 + 6000);
-    expect(s.view(null, T0 + 6000)).toMatchObject({ deaths: 1, streak: 0, lastKiller: 'Foe' });
+    expect(s.view(T0 + 6000)).toMatchObject({ deaths: 1, streak: 0, lastKiller: 'Foe' });
     s.map(2);
-    expect(s.view(null, T0 + 7000)).toMatchObject({ dealt: 4000, apGained: 0 });
+    expect(s.view(T0 + 7000)).toMatchObject({ dealt: 4000, apGained: 0 });
     s.trade(10, 0, T0 + 8000);
-    expect(s.view(null, T0 + 8000)).toMatchObject({ dealt: 10, kills: 0, deaths: 0 });
+    expect(s.view(T0 + 8000)).toMatchObject({ dealt: 10, kills: 0, deaths: 0 });
   });
 
   it('sorts the scores and marks your own', () => {
     const s = new PvpSession();
     s.character(5, 'Kaamq', 'sorcerer');
-    s.score([{ charId: 5, kills: 1, deaths: 0, assists: 0 }, { charId: 6, kills: 4, deaths: 1, assists: 2 }]);
-    expect(s.view(5, T0)?.scores.map((x) => [x.name, x.isSelf, x.kills])).toEqual([[null, false, 4], ['Kaamq', true, 1]]);
+    s.map(9);
+    const zero = { kills: 0, deaths: 0, assists: 0 };
+    expect(s.score([{ charId: 5, ...zero }], T0)).toBe(true);
+    expect(s.battleRecord(5)).toBeNull(); // nobody scored yet
+    const scores = [{ charId: 5, kills: 1, deaths: 0, assists: 0 }, { charId: 6, kills: 4, deaths: 1, assists: 2 }];
+    expect(s.score(scores, T0 + 1000)).toBe(true);
+    expect(s.score(scores, T0 + 2000)).toBe(false);
+    const battle = s.battleRecord(5);
+    expect(battle).toMatchObject({ startedAt: T0, endedAt: T0 + 1000, mapId: 9 });
+    expect(battle?.scores.map((x) => [x.name, x.isSelf, x.kills])).toEqual([[null, false, 4], ['Kaamq', true, 1]]);
+    s.map(10);
+    expect(s.battleRecord(5)).toBeNull();
+  });
+
+  it('keeps one history entry per battlefield and deletes it alone or with its day', () => {
+    const h = new HistoryStore('unused', false);
+    const battle = { id: 'a', startedAt: T0, endedAt: T0, mapId: 9, scores: [] };
+    h.setBattle(battle);
+    h.setBattle({ ...battle, endedAt: T0 + 5000 });
+    h.setBattle({ ...battle, id: 'b' });
+    const names = { skills: {}, npcs: {}, maps: {}, dungeons: {} };
+    expect(h.data(names).battles.map((b) => [b.id, b.endedAt])).toEqual([['b', T0], ['a', T0 + 5000]]);
+    h.deleteBattle('b');
+    expect(h.data(names).battles).toHaveLength(1);
+    h.deletePvpDay(dayKey(T0));
+    expect(h.data(names).battles).toHaveLength(0);
   });
 });
 
@@ -300,6 +326,12 @@ describe('Abyss Outland', () => {
   it('is told ahead even by as long as the gap between two of them', () => {
     const cfg = { ...DEFAULT_TIMERS, events: { outland: { on: true, leadMin: 30, atStart: true } } };
     expect(dueNotices(cfg, [], at(12, 10) - 500, at(12, 10) + 500).map((n) => n.text)).toEqual(['Abyss Outland za 30 minut', 'Abyss Outland właśnie się zaczyna']);
+  });
+
+  it('keeps the folded sections of the PvP session window, all open in older settings', () => {
+    const old = { showDamage: false };
+    expect(salvageSettings({ pvpSession: old }).pvpSession.folded).toEqual([]);
+    expect(salvageSettings({ pvpSession: { ...old, folded: ['theirs'] } }).pvpSession.folded).toEqual(['theirs']);
   });
 
   it('joins a list saved before it once', () => {

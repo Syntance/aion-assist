@@ -314,11 +314,6 @@ const sampleSession: PvpSessionView = {
   streak: 3,
   lastKiller: 'Velzyria',
   apGained: 1840,
-  scores: [
-    { id: 1, name: 'Rhaegor', className: 'templar', isSelf: false, kills: 11, deaths: 4, assists: 7 },
-    { id: 2, name: 'Kaamq', className: 'sorcerer', isSelf: true, kills: 6, deaths: 2, assists: 9 },
-    { id: 3, name: 'Novenna', className: 'chanter', isSelf: false, kills: 3, deaths: 5, assists: 14 },
-  ],
 };
 
 /** A made-up fight for the "Walka" view: what the windows look like with things going on. */

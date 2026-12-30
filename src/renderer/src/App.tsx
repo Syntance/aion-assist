@@ -55,7 +55,7 @@ export function App() {
   const [detail, setDetail] = useState<{ name: string; source: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyTab, setHistoryTab] = useState<HistoryTab>('boss');
-  /** The History button of the DPS window: opens the tab of the mode you are in (PvP while a player fight is on, otherwise bosses). */
+  /** The History button of the DPS window opens the bosses tab, the one of the PvP session window the player fights. */
   const openHistory = (tab: 'boss' | 'pvp') => {
     if (historyOpen && historyTab === tab) {
       setHistoryOpen(false);
@@ -148,7 +148,7 @@ export function App() {
       <main ref={rootRef} className="overlay-root relative h-full">
         <h1 className="sr-only">Aion Assist</h1>
         <DailyPanel snap={snap} />
-        <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={openHistory} historyOpen={historyOpen} />
+        <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={() => openHistory('boss')} historyOpen={historyOpen && historyTab === 'boss'} />
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
         <PopupsFloater snap={snap} popups={popups} />
@@ -162,7 +162,7 @@ export function App() {
         <DebuffsFloater snap={snap} />
         <CooldownsFloater snap={snap} />
         <TargetFloater snap={snap} />
-        <PvpSessionFloater snap={snap} />
+        <PvpSessionFloater snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={() => openHistory('pvp')} historyOpen={historyOpen && historyTab === 'pvp'} />
         <TimersFloater snap={snap} />
         <FlightFloater snap={snap} />
         <PetsPanel

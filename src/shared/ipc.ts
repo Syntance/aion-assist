@@ -18,7 +18,6 @@ export const IPC = {
   deleteHistory: 'overlay:delete-history',
   textInput: 'overlay:text-input',
   quitApp: 'overlay:quit',
-  adjustKda: 'overlay:adjust-kda',
   getPets: 'overlay:pets',
   checkUpdate: 'overlay:update-check',
   openLogFolder: 'overlay:open-logs',

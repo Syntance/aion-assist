@@ -12,7 +12,6 @@ import { adjustGuide, guideAdjustSchema, guideBounds, guideSchema, placementFor,
 import { cellScore, classifyOwned, fitGrid } from '@shared/daevanion/scan';
 import {
   hitRectsSchema,
-  kdaActionSchema,
   nameKindSchema,
   overlayModeSchema,
   DEFAULT_CLASS_OVERLAY,
@@ -268,6 +267,7 @@ function main(): void {
       noteRecord(record);
       history.add(record);
     },
+    onBattle: (battle) => history.setBattle(battle),
     requestLookup: (name, server) => {
       if (demoMode) {
         setTimeout(() => engine.applyLookup(name, demoLookup(name), Date.now()), 600);
@@ -737,12 +737,6 @@ function main(): void {
     engine.dismissDeath();
     push();
   });
-  ipcMain.on(IPC.adjustKda, (_e, rawName: unknown, rawAction: unknown) => {
-    const action = kdaActionSchema.safeParse(rawAction);
-    if (!action.success || typeof rawName !== 'string' || rawName.length === 0 || rawName.length > 64) return;
-    engine.manualKda(rawName, action.data, Date.now());
-    push();
-  });
   function applyOverlayMode(mode: OverlayMode): void {
     overlayMode = mode;
     if (overlayMode === 'show' && win && !win.isDestroyed()) {
@@ -950,6 +944,10 @@ function main(): void {
         if (run.dungeonId !== null && merged.dungeons[String(run.dungeonId)] === undefined) merged.dungeons[String(run.dungeonId)] = dungeon.name;
       }
     }
+    for (const { mapId } of data.battles) {
+      const name = mapId !== null ? catalog.dungeon(mapId)?.name : undefined;
+      if (name) merged.maps[String(mapId)] ??= name;
+    }
     for (const code of bossCodes) {
       const name = npcName(code);
       if (name) merged.npcs[String(code)] = name;
@@ -983,9 +981,10 @@ function main(): void {
     return result;
   });
   ipcMain.on(IPC.deleteHistory, (_e, rawKind: unknown, rawId: unknown) => {
-    if ((rawKind !== 'run' && rawKind !== 'encounter' && rawKind !== 'pvpday' && rawKind !== 'training') || typeof rawId !== 'string' || rawId.length > 64) return;
+    if ((rawKind !== 'run' && rawKind !== 'encounter' && rawKind !== 'pvpday' && rawKind !== 'battle' && rawKind !== 'training') || typeof rawId !== 'string' || rawId.length > 64) return;
     if (rawKind === 'run') history.deleteRun(rawId);
     else if (rawKind === 'pvpday') history.deletePvpDay(rawId);
+    else if (rawKind === 'battle') history.deleteBattle(rawId);
     else if (rawKind === 'training') {
       store.data.training = (store.data.training ?? []).filter((r) => r.id !== rawId);
       store.saveSoon();

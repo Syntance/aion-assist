@@ -11,7 +11,7 @@ import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settin
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny', pvpSession: 'Sesja PvP', timers: 'Timery', flight: 'Czas lotu' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny', pvpSession: 'Sesja PvP', timers: 'Timery', flight: 'Czas lotu' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'timers' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -384,7 +384,7 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   castLog: 'Ikony umiejętności, których właśnie użyłeś; znikają po kilku sekundach. Które pokazywać i jak długo ustawisz niżej.',
   cdPopups: 'Okienko „gotowe”, gdy umiejętność wraca; z wyprzedzeniem odlicza sekundy, a po użyciu zmienia się w zielony ✓.',
   classOverlay: 'Główny buf twojej klasy duży (stacki, czas, pasek) i wybrane umiejętności z cooldownami. Każda klasa ma swoje ustawienia w zakładce Nakładki klas.',
-  pvpSession: 'Twoje zabicia, śmierci i asysty, obrażenia w obie strony i wyniki pola bitwy. Opcje niżej.',
+  pvpSession: 'Twoje zabicia, śmierci i asysty, obrażenia w obie strony i bieżące starcie z przeciwnikami. Wyniki pól bitwy są w historii PvP. Opcje niżej.',
   timers: 'Odliczanie do wydarzeń i odrodzeń bossów polowych. Wybierasz je w zakładce Timery.',
   flight: 'Ile sekund lotu zostało przy tym, jak teraz lecisz. Opcje niżej.',
   popups: 'Okienko, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
@@ -809,7 +809,7 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
         >
           <Switch label="FPS gry w oknie DPS" checked={snap.settings.showFps} onChange={(v) => api.updateSettings({ showFps: v })} />
         </Row>
-        <Row title="Zakładka Lobby w oknie DPS" hint="Trzecia zakładka obok Bossy i PvP: drużyna z gotowością, GS i CP. Włącza się sama, gdy pojawia się lobby i nie trwa walka.">
+        <Row title="Zakładka Lobby w oknie DPS" hint="Druga zakładka obok Bossy: drużyna z gotowością, GS i CP. Włącza się sama, gdy pojawia się lobby i nie trwa walka.">
           <Switch label="Lobby w oknie DPS" checked={settings.showLobby} onChange={(v) => api.updateSettings({ showLobby: v })} />
         </Row>
       </Section>
@@ -1056,7 +1056,7 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
       {part === 'meter' && (
       <>
       <Section title="Okienko po śmierci">
-        <Row title="Pokazuj okienko po śmierci" hint="Po twoim zgonie pokazuje, kto cię zabił (klasa, GS, CP), i daje przyciski +K / +D / cofnij do ręcznej poprawki K/D/A. Wyłączone: okienko w ogóle się nie pojawia, a zgony nadal liczą się w K/D/A.">
+        <Row title="Pokazuj okienko po śmierci" hint="Po twoim zgonie pokazuje, kto cię zabił (klasa, GS, CP). Wyłączone: okienko w ogóle się nie pojawia, a zgony nadal liczą się w K/D/A.">
           <Switch label="Pokazuj okienko po śmierci" checked={settings.deathPopup} onChange={(v) => api.updateSettings({ deathPopup: v })} />
         </Row>
         {settings.deathPopup && (
@@ -1165,7 +1165,7 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
             <option value={0}>Bez limitu</option>
           </select>
         </Row>
-        <Row title="Maks. graczy na liście (PvP)" hint="Ile graczy pokazuje okno PvP na każdej liście (po stronie twojej i przeciwników). Przy masowym PvP zostają ci z największymi obrażeniami, a ty zawsze jesteś na liście. Sumy i paski liczą wszystkich graczy.">
+        <Row title="Maks. graczy na liście (PvP)" hint="Ile graczy pokazuje okno Sesja PvP na każdej liście (po stronie twojej i przeciwników). Przy masowym PvP zostają ci z największymi obrażeniami, a ty zawsze jesteś na liście. Sumy i paski liczą wszystkich graczy.">
           <select
             className={`${control} w-24`}
             aria-label="Maksymalna liczba graczy na liście, PvP"
@@ -1203,7 +1203,7 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
             Wyzeruj
           </button>
         </Row>
-        <Row title="Wyzeruj PvP" hint="Czyści bieżące starcie w zakładce PvP. Zapisana historia zostaje.">
+        <Row title="Wyzeruj PvP" hint="Czyści sesję i bieżące starcie w oknie Sesja PvP. Zapisana historia zostaje.">
           <button type="button" className={button} onClick={() => api.resetPvp()}>
             Wyzeruj
           </button>

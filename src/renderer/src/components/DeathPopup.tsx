@@ -1,10 +1,8 @@
 import type { DeathSnapshot } from '@shared/types';
 import { ClassIcon } from './ClassIcon';
 import { GearLine } from './PlayerRow';
-import { UNKNOWN_RIVAL } from '@shared/opponents';
-import { KdaButtons } from './KdaButtons';
 
-/** Shown after your final death: who got you, and a way to fix the K/D by hand if the game sent no record. */
+/** Shown after your final death: who got you and whether the game's record of it was saved. */
 export function DeathPopup({ death }: { death: DeathSnapshot }) {
   const { killer, killerCard: card } = death;
   return (
@@ -36,21 +34,15 @@ export function DeathPopup({ death }: { death: DeathSnapshot }) {
             <span className="truncate text-[14px] font-bold">{killer}</span>
             <GearLine card={card} />
           </div>
-          <KdaButtons name={killer} />
         </div>
       ) : (
         <div className="flex flex-col gap-1 px-3 py-2">
-          <p className="m-0 text-[11px] text-ink-mute">Nie wiem, kto cię zabił. Ostatni przeciwnicy:</p>
+          <p className="m-0 text-[11px] text-ink-mute">Nie wiem, kto cię zabił.{death.candidates.length > 0 && ' Ostatni przeciwnicy:'}</p>
           {death.candidates.map((name) => (
-            <div key={name} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{name}</span>
-              <KdaButtons name={name} />
-            </div>
+            <span key={name} className="truncate text-[13px] font-semibold">
+              {name}
+            </span>
           ))}
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-[12px] text-ink-dim">{UNKNOWN_RIVAL}</span>
-            <KdaButtons name={UNKNOWN_RIVAL} />
-          </div>
         </div>
       )}
     </section>

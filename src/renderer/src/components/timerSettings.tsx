@@ -215,18 +215,6 @@ export function PvpSessionSection({ snap }: { snap: OverlaySnapshot }) {
       <Row title="Zadane i otrzymane" hint="Pasek obrażeń, DPS i kto ostatnio cię zabił.">
         <Switch label="Sesja PvP: obrażenia" checked={cfg.showDamage} onChange={(v) => set({ showDamage: v })} />
       </Row>
-      <Row title="Wyniki pola bitwy" hint="Zabicia, śmierci i asysty wszystkich graczy.">
-        <span className="flex items-center gap-3">
-          <select className={`${control} w-24`} aria-label="Ile miejsc w wynikach pola bitwy" value={cfg.scoreRows} disabled={!cfg.showScores} onChange={(e) => set({ scoreRows: Number(e.target.value) })}>
-            {[3, 5, 8, 10, 15, 20, 30].map((n) => (
-              <option key={n} value={n}>
-                {n} miejsc
-              </option>
-            ))}
-          </select>
-          <Switch label="Sesja PvP: wyniki pola bitwy" checked={cfg.showScores} onChange={(v) => set({ showScores: v })} />
-        </span>
-      </Row>
       <Row title="Zdobyte Abyss Points">
         <Switch label="Sesja PvP: Abyss Points" checked={cfg.showAp} onChange={(v) => set({ showAp: v })} />
       </Row>

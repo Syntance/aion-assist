@@ -4,8 +4,8 @@ import { dayKey } from '@shared/day';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
 import { groupByOpponent, UNKNOWN_RIVAL, type FightResult, type OpponentGroup } from '@shared/opponents';
 import { clock, compact, grouped, percent } from '../format';
+import { BattleBlock } from './battles';
 import { ClassIcon } from './ClassIcon';
-import { KdaButtons } from './KdaButtons';
 import { Renamable } from './Renamable';
 import { TrainingList } from './training';
 
@@ -345,7 +345,6 @@ function OpponentBlock({
   selectedId,
   onSelect,
   onRemove,
-  onChanged,
 }: {
   group: OpponentGroup;
   rivals: HistoryData['rivals'];
@@ -353,7 +352,6 @@ function OpponentBlock({
   selectedId: string | null;
   onSelect: (id: string) => void;
   onRemove: (kind: 'encounter' | 'pvpday', id: string) => void;
-  onChanged: () => void;
 }) {
   const [isOpen, setOpen] = useState(false);
   const label = group.label ?? 'Przeciwnicy nieznani';
@@ -386,7 +384,6 @@ function OpponentBlock({
           <span className="text-good">{life.k}</span> K <span className="text-bad">{life.d}</span> D <span className="text-ink">{life.a}</span> A
         </span>
       </button>
-        <KdaButtons name={rivalName} onChanged={onChanged} />
       </div>
       {isOpen && (
         <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
@@ -405,13 +402,11 @@ function PvpDays({
   selectedId,
   onSelect,
   onRemove,
-  onChanged,
 }: {
   data: HistoryData;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onRemove: (kind: 'encounter' | 'pvpday', id: string) => void;
-  onChanged: () => void;
+  onRemove: (kind: 'encounter' | 'pvpday' | 'battle', id: string) => void;
 }) {
   const today = dayKey(Date.now());
   const [open, setOpen] = useState<Record<string, boolean>>({ [today]: true });
@@ -429,7 +424,7 @@ function PvpDays({
     if (list) list.push(k);
     else killsByDay.set(key, [k]);
   }
-  const days = new Set([...byDay.keys(), ...killsByDay.keys()]);
+  const days = new Set([...byDay.keys(), ...killsByDay.keys(), ...data.battles.map((b) => dayKey(b.startedAt))]);
   for (const [key, d] of Object.entries(data.daily)) if (d.kills + d.deaths + d.assists > 0) days.add(key);
   const ordered = [...days].sort().reverse();
   if (ordered.length === 0) {
@@ -439,7 +434,8 @@ function PvpDays({
     <ul className="m-0 flex list-none flex-col gap-1.5 p-2.5">
       {ordered.map((key) => {
         const fights = byDay.get(key) ?? [];
-        const hasDetails = fights.length > 0;
+        const battles = data.battles.filter((b) => dayKey(b.startedAt) === key);
+        const hasDetails = fights.length + battles.length > 0;
         const stats = data.daily[key] ?? { kills: 0, deaths: 0, assists: 0, ap: null };
         const dealt = fights.reduce((n, f) => n + f.total, 0);
         const taken = fights.reduce((n, f) => n + (f.theirsTotal ?? 0), 0);
@@ -475,12 +471,15 @@ function PvpDays({
                   <span className="text-good">{stats.kills}</span> K <span className="text-bad">{stats.deaths}</span> D <span className="text-ink">{stats.assists}</span> A
                 </span>
               </button>
-              {fights.length > 0 && <TrashButton label={`wszystkie walki PvP: ${dayLabel(key)}`} onConfirm={() => onRemove('pvpday', key)} />}
+              {hasDetails && <TrashButton label={`wszystkie walki PvP: ${dayLabel(key)}`} onConfirm={() => onRemove('pvpday', key)} />}
             </div>
-            {isOpen && groups.length > 0 && (
+            {isOpen && hasDetails && (
               <ul className="m-0 mb-1.5 flex list-none flex-col gap-1 px-2 pb-1">
+                {battles.map((b) => (
+                  <BattleBlock key={b.id} battle={b} mapName={data.names.maps[String(b.mapId)] ?? null} trash={<TrashButton label={`pole bitwy: ${dateText(b.startedAt)}`} onConfirm={() => onRemove('battle', b.id)} />} />
+                ))}
                 {groups.map((g) => (
-                  <OpponentBlock key={g.key} group={g} rivals={data.rivals} dayKeyText={key} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} onChanged={onChanged} />
+                  <OpponentBlock key={g.key} group={g} rivals={data.rivals} dayKeyText={key} selectedId={selectedId} onSelect={onSelect} onRemove={onRemove} />
                 ))}
               </ul>
             )}
@@ -520,13 +519,14 @@ export function HistoryWindow({
     return () => clearInterval(t);
   }, [reload]);
 
-  const remove = (kind: 'run' | 'encounter' | 'pvpday' | 'training', id: string) => {
+  const remove = (kind: 'run' | 'encounter' | 'pvpday' | 'battle' | 'training', id: string) => {
     window.overlay.deleteHistory(kind, id);
     // drop it from the view at once; the main process saves it and the next refresh confirms
     setData((d) => {
       if (!d) return d;
       return {
         ...d,
+        battles: kind === 'battle' ? d.battles.filter((b) => b.id !== id) : kind === 'pvpday' ? d.battles.filter((b) => dayKey(b.startedAt) !== id) : d.battles,
         training: kind === 'training' ? d.training.filter((r) => r.id !== id) : d.training,
         runs:
           kind === 'run'
@@ -586,7 +586,7 @@ export function HistoryWindow({
         ) : tab === 'training' ? (
           <TrainingList runs={data.training} onDelete={(id) => remove('training', id)} />
         ) : tab === 'pvp' ? (
-          <PvpDays data={data} selectedId={selectedId} onSelect={onSelect} onRemove={remove} onChanged={reload} />
+          <PvpDays data={data} selectedId={selectedId} onSelect={onSelect} onRemove={remove} />
         ) : data.runs.length === 0 ? (
           <p className="m-0 px-3 py-4 text-[12px] text-ink-mute">
             Brak zapisanych walk z bossami. Zapisują się same (zwykłe moby są pomijane); nazwy map, instancji i bossów nadasz ikoną ołówka.

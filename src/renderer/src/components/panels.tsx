@@ -1,13 +1,10 @@
-import { UNKNOWN_SOURCE } from '@shared/opponents';
-import { KdaButtons } from './KdaButtons';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { OverlaySnapshot, PvpDuel, PvpRow, RivalRecord } from '@shared/types';
+import type { OverlaySnapshot } from '@shared/types';
 import { clock, compact, grouped, percent, signed, ttkText } from '../format';
-import { ClassIcon } from './ClassIcon';
 import { Panel, ViewContext } from './Panel';
 import { Renamable } from './Renamable';
-import { GearLine, HealChip, PlayerRow } from './PlayerRow';
+import { HealChip, PlayerRow } from './PlayerRow';
 import { healBadges } from '@shared/heal';
 
 const Empty = ({ children }: { children: ReactNode }) => (
@@ -221,13 +218,12 @@ function FpsBadge({ fps }: { fps: OverlaySnapshot['fps'] }) {
   );
 }
 
-type MeterMode = 'boss' | 'pvp' | 'lobby';
+type MeterMode = 'boss' | 'lobby';
 
 /**
- * Bosses / PvP / Lobby switch. The view follows the action by itself (a player fight starts: PvP;
- * a boss fight starts: bosses; a party lobby appears between fights: lobby); a click overrides it.
+ * The Bossy / Lobby switch, shown in the DPS window's header in place of its title. The view follows the action by itself
+ * (a boss fight starts: bosses; a party lobby appears between fights: lobby); a click overrides it.
  */
-/** The Bossy / PvP / Lobby switch, shown in the DPS window's header in place of its title. */
 function ModeTabs({ mode, onChange, lobbyTab }: { mode: MeterMode; onChange: (m: MeterMode) => void; lobbyTab: boolean }) {
   const tab = (id: MeterMode, label: string) => (
     <button
@@ -245,7 +241,6 @@ function ModeTabs({ mode, onChange, lobbyTab }: { mode: MeterMode; onChange: (m:
   return (
     <div role="tablist" aria-label="Tryb licznika" className="flex gap-0.5 rounded-[7px] bg-row p-0.5">
       {tab('boss', 'Bossy')}
-      {tab('pvp', 'PvP')}
       {lobbyTab && tab('lobby', 'Lobby')}
     </div>
   );
@@ -264,7 +259,7 @@ function OdyleIcon() {
   );
 }
 
-function limitRows<T extends { isSelf: boolean }>(rows: readonly T[], max: number): { shown: T[]; hidden: number } {
+export function limitRows<T extends { isSelf: boolean }>(rows: readonly T[], max: number): { shown: T[]; hidden: number } {
   if (max <= 0 || rows.length <= max) return { shown: [...rows], hidden: 0 };
   const shown = rows.slice(0, max);
   const me = rows.find((r) => r.isSelf);
@@ -272,7 +267,7 @@ function limitRows<T extends { isSelf: boolean }>(rows: readonly T[], max: numbe
   return { shown, hidden: rows.length - max };
 }
 
-function MoreRows({ hidden }: { hidden: number }) {
+export function MoreRows({ hidden }: { hidden: number }) {
   if (hidden <= 0) return null;
   return <li className="num px-2 py-0.5 text-center text-[10px] text-ink-mute">+{hidden} więcej (limit listy w ustawieniach)</li>;
 }
@@ -285,7 +280,7 @@ export function MeterPanel({
 }: {
   snap: OverlaySnapshot;
   onDetail: (name: string, source: string) => void;
-  onHistory: (tab: 'boss' | 'pvp') => void;
+  onHistory: () => void;
   historyOpen: boolean;
 }) {
   const { meter, capture, self, pvp } = snap;
@@ -299,20 +294,19 @@ export function MeterPanel({
   const lobbyTab = snap.settings.showLobby;
   const lobby = snap.lobby && snap.lobby.members.length > 1 ? snap.lobby : null;
   const [mode, setMode] = useState<MeterMode>('boss');
-  const prev = useRef({ pvp: false, boss: false, lobby: false });
+  const prev = useRef({ boss: false, lobby: false });
   useEffect(() => {
     const lobbyNow = lobbyTab && lobby !== null;
-    if (pvp.active && !prev.current.pvp) setMode('pvp');
-    else if (meter.active && !prev.current.boss && !pvp.active) setMode('boss');
+    if (meter.active && !prev.current.boss) setMode('boss');
     else if (lobbyNow && !prev.current.lobby && !meter.active && !pvp.active) setMode('lobby');
-    prev.current = { pvp: pvp.active, boss: meter.active, lobby: lobbyNow };
+    prev.current = { boss: meter.active, lobby: lobbyNow };
   }, [pvp.active, meter.active, lobbyTab, lobby]);
   // Switched the lobby tab off while it was open
   const shownMode: MeterMode = mode === 'lobby' && !lobbyTab ? 'boss' : mode;
   return (
     <Panel
       id="meter"
-      title={shownMode === 'pvp' ? 'PvP Combat' : shownMode === 'lobby' ? 'Lobby' : meter.active ? 'Boss Combat' : 'DPS'}
+      title={shownMode === 'lobby' ? 'Lobby' : meter.active ? 'Boss Combat' : 'DPS'}
       heading={
         <>
           <ModeTabs mode={shownMode} onChange={setMode} lobbyTab={lobbyTab} />
@@ -320,8 +314,8 @@ export function MeterPanel({
             type="button"
             aria-pressed={historyOpen}
             aria-label="Historia walk"
-            title={shownMode === 'pvp' ? 'Historia PvP' : 'Historia bossów'}
-            onClick={() => onHistory(shownMode === 'pvp' ? 'pvp' : 'boss')}
+            title="Historia bossów"
+            onClick={onHistory}
             className={`grid size-6 place-items-center rounded-[6px] ring-1 transition-[background-color,color] duration-150 ${
               historyOpen ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-row text-ink-dim ring-line hover:text-ink'
             }`}
@@ -336,18 +330,11 @@ export function MeterPanel({
       editMode={snap.editMode || snap.altMode}
       sub={
         shownMode === 'lobby' ? undefined : (
-          <span className="num text-[12px] font-semibold text-accent">{clock(shownMode === 'pvp' ? pvp.durationMs : meter.durationMs)}</span>
+          <span className="num text-[12px] font-semibold text-accent">{clock(meter.durationMs)}</span>
         )
       }
       aside={
-        shownMode === 'pvp' ? (
-          <>
-            <span className="num font-semibold" title="Zabójstwa / zgony / asysty dzisiaj">
-              <span className="text-good">{pvp.kills}</span> K <span className="text-bad">{pvp.deaths}</span> D <span className="text-ink">{pvp.assists}</span> A
-            </span>
-            <span className="num text-ink-mute">{compact(pvp.mineTotal)}</span>
-          </>
-        ) : shownMode === 'lobby' ? (
+        shownMode === 'lobby' ? (
           lobby && (
             <span className="num" title="Gotowi gracze">
               {lobby.readyCount}/{lobby.members.length} gotowych
@@ -356,9 +343,7 @@ export function MeterPanel({
         ) : null
       }
     >
-      {shownMode === 'pvp' ? (
-        <PvpBody snap={snap} onDetail={onDetail} />
-      ) : shownMode === 'lobby' ? (
+      {shownMode === 'lobby' ? (
         lobby ? <LobbySection lobby={lobby} /> : <Empty>Brak lobby ani drużyny. Pojawi się po dołączeniu do drużyny lub poczekalni ekspedycji.</Empty>
       ) : (
         <>
@@ -431,23 +416,9 @@ export function MeterPanel({
   );
 }
 
-// --- PvP ----------------------------------------------------------------------------
+// --- markers beside a row -------------------------------------------------------------
 
-function RecordBadge({ record }: { record: RivalRecord | null }) {
-  const assists = record?.assists ?? 0;
-  if (!record || record.wins + record.losses + assists === 0) return null;
-  return (
-    <span className="num shrink-0 whitespace-nowrap rounded-[3px] bg-panel-head/80 px-1 text-[10px] font-semibold" title="Twój bilans z tym graczem ze wszystkich zapisanych walk: zabójstwa – zgony – asysty">
-      <span className="text-good">{record.wins}</span>
-      <span className="text-ink-mute">–</span>
-      <span className="text-bad">{record.losses}</span>
-      <span className="text-ink-mute">–</span>
-      <span className="text-ink">{assists}</span>
-    </span>
-  );
-}
-
-interface SideMark {
+export interface SideMark {
   key: string;
   n: number;
   tone: 'good' | 'bad';
@@ -507,110 +478,6 @@ export function SideMarks({ marks, show }: { marks: SideMark[]; show: boolean })
           </div>,
           document.body,
         )}
-    </>
-  );
-}
-
-function DuelIcons({ duel, show }: { duel: PvpDuel; show: boolean }) {
-  const marks: SideMark[] = [];
-  if (duel.kills > 0) marks.push({ key: 'k', n: duel.kills, tone: 'good', icon: 'swords', title: `Zabiłeś go w tym starciu: ${duel.kills}` });
-  if (duel.deaths > 0) marks.push({ key: 'd', n: duel.deaths, tone: 'bad', icon: 'swords', title: `Zabił cię w tym starciu: ${duel.deaths}` });
-  return <SideMarks marks={marks} show={show} />;
-}
-
-/**
- * An opponent as one tug-of-war bar of damage: from the left what THEY dealt to you (red), from the right what YOU dealt
- * to them (green). The bar tips toward whoever dealt more.
- */
-function HpDuelRow({ row, onSelect, show }: { row: PvpRow; onSelect: () => void; show: boolean }) {
-  const d = row.duel;
-  const cls = row.card.className ?? 'unknown';
-  const unknown = row.card.name === UNKNOWN_SOURCE;
-  const theirs = d?.takenDmg ?? 0;
-  const mine = d?.dealtDmg ?? 0;
-  const left = unknown ? 1 : theirs + mine > 0 ? theirs / (theirs + mine) : 0.5;
-  const seg = (color: string) => `linear-gradient(90deg, color-mix(in oklch, ${color} 88%, transparent), color-mix(in oklch, ${color} 52%, transparent))`;
-  return (
-    <li className="overflow-hidden rounded-[6px] bg-row shadow-[inset_0_1px_0_oklch(1_0_0/0.22),inset_0_-1px_0_oklch(0_0_0/0.3),0_2px_3px_oklch(0_0_0/0.35)]">
-     <div className="relative flex h-[38px] items-center gap-2 px-2">
-      {d && <DuelIcons duel={d} show={show} />}
-      <button type="button" onClick={onSelect} aria-label={`Szczegóły: ${row.card.name}`} title="Pokaż szczegóły umiejętności" className="absolute inset-0 z-10 cursor-pointer rounded-[6px] hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-accent" />
-      <span className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(90deg, oklch(0 0 0 / 0.5), oklch(0 0 0 / 0.28) 30%, oklch(0 0 0 / 0) 75%)' }} aria-hidden="true" />
-      <span className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(to bottom, oklch(1 0 0 / 0.14), oklch(1 0 0 / 0) 45%), linear-gradient(to top, oklch(0 0 0 / 0.24), oklch(0 0 0 / 0) 55%)' }} aria-hidden="true" />
-      <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: `var(--color-cls-${cls})` }} aria-hidden="true" />
-      <span className="relative flex w-[38%] min-w-[140px] shrink-0 items-center gap-2">
-        <ClassIcon className={row.card.className} size={26} />
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate text-[13px] font-semibold text-ink [text-shadow:0_1px_2px_oklch(0.1_0.02_255/0.8)]">{row.card.name}</span>
-            <RecordBadge record={row.record} />
-          </span>
-          <GearLine card={row.card} />
-        </span>
-      </span>
-      {d ? (
-        /* the HP bar starts after the name block so it never runs under the nick */
-        <span className="relative my-1 flex-1 self-stretch overflow-hidden rounded-[4px]">
-          <span className="bar-fill absolute inset-0" style={{ transform: `scaleX(${left})`, transformOrigin: 'left center', background: seg('var(--color-bad)') }} aria-hidden="true" />
-          <span className="bar-fill absolute inset-0" style={{ transform: `scaleX(${1 - left})`, transformOrigin: 'right center', background: seg('var(--color-good)') }} aria-hidden="true" />
-          {/* what they dealt rides the end of the red bar but never reaches the number at the right edge (what you dealt) */}
-          <span
-            className="num pointer-events-none absolute inset-y-0 flex items-center pr-1.5 text-[12px] font-bold text-ink transition-[left] duration-[260ms] [text-shadow:0_1px_2px_oklch(0.08_0.02_255/0.95)]"
-            style={{ left: unknown ? `max(${left * 100}%, 42px)` : `max(42px, min(${left * 100}%, calc(100% - 62px)))`, transform: 'translateX(-100%)' }}
-            title={unknown ? 'Obrażenia z nieznanego źródła na tobie' : 'Obrażenia, które on zadał tobie'}
-          >
-            {compact(theirs)}
-          </span>
-          {!unknown && (
-            <span className="num pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-[12px] font-bold text-ink [text-shadow:0_1px_2px_oklch(0.08_0.02_255/0.95)]" title="Obrażenia, które ty zadałeś jemu">
-              {compact(mine)}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="num relative ml-auto text-[13px] font-bold text-ink">{compact(row.damage)}</span>
-      )}
-     </div>
-     {row.card.name !== UNKNOWN_SOURCE && (
-      <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-0.5">
-       <KdaButtons name={row.card.name} />
-      </div>
-     )}
-    </li>
-  );
-}
-
-/** PvP view inside the DPS window: both sides of the current player fight. */
-function PvpBody({ snap, onDetail }: { snap: OverlaySnapshot; onDetail: (name: string, source: string) => void }) {
-  const { pvp } = snap;
-  const view = useContext(ViewContext);
-  const panelOn = snap.settings.panels.meter.pinned ? view.shown : view.visible; // same rule as the panel itself
-  const pvpLimit = snap.settings.maxPlayerRowsPvp ?? snap.settings.maxPlayerRows;
-  const mineList = limitRows(pvp.mine, pvpLimit);
-  const theirsList = limitRows(pvp.theirs, pvpLimit);
-  const sideHead = 'px-2.5 pb-0.5 pt-1.5 text-[10px] font-bold uppercase tracking-[0.08em]';
-  return (
-    <>
-      {pvp.mine.length + pvp.theirs.length === 0 ? (
-        <Empty>Brak starć z graczami w tej sesji.</Empty>
-      ) : (
-        <>
-          <h3 className={`${sideHead} m-0 text-good`}>Twoja strona</h3>
-          <ol className="m-0 flex list-none flex-col gap-[3px] p-[5px]">
-            {mineList.shown.map((row) => (
-              <PlayerRow key={row.card.name} card={row.card} isSelf={row.isSelf} fill={row.share} onSelect={() => onDetail(row.card.name, 'livepvp')} primary={compact(row.damage)} secondary={<>{compact(row.dps)}/s · {percent(row.share)}</>} />
-            ))}
-            <MoreRows hidden={mineList.hidden} />
-          </ol>
-          <h3 className={`${sideHead} m-0 text-bad`}>Przeciwnicy</h3>
-          <ol className="m-0 flex list-none flex-col gap-[3px] p-[5px]">
-            {theirsList.shown.map((row) => (
-              <HpDuelRow key={row.card.name} row={row} show={panelOn} onSelect={() => onDetail(row.card.name, 'livepvp')} />
-            ))}
-            <MoreRows hidden={theirsList.hidden} />
-          </ol>
-        </>
-      )}
     </>
   );
 }

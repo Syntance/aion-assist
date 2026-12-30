@@ -4,7 +4,7 @@ import type { EncounterSummary, KillEntry } from './types';
 const KILL_SLACK_BEFORE_MS = 3_000;
 const KILL_SLACK_AFTER_MS = 10_000;
 
-/** Rival record kept for fights against players whose nick was not seen (so they can still get a manual K/D). */
+/** Rival record kept for fights against players whose nick was not seen. */
 export const UNKNOWN_RIVAL = 'Nieznany gracz';
 
 /** Damage that hit you during a player fight from someone we have no name for (a player whose record we missed, a monster). */
