@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CLASS_NAMES, type BuffView, type ClassName, type GameCatalog, type OverlaySnapshot, type PanelId, type StaggerView } from '@shared/types';
+import { CLASS_NAMES, type BuffView, type ClassName, type EnemySnapshot, type GameCatalog, type OverlaySnapshot, type PanelId, type StaggerView } from '@shared/types';
 import { ClassIcon } from './ClassIcon';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './effects';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
@@ -7,6 +7,7 @@ import { GameIcon } from './GameIcon';
 import { PopupsFloater } from './popups';
 import { CastLogFloater } from './castLog';
 import { CdPopupsFloater } from './cdPopups';
+import { EnemyFloater } from './enemy';
 import { PreviewContext } from './Panel';
 
 /** Pickers over the game data, per-window opacity and the live preview of the on-screen windows (settings window). */
@@ -276,6 +277,28 @@ export const SAMPLE_PARTY_HP: OverlaySnapshot['effects']['partyHp'] = [
   { name: 'Odette', className: 'gladiator', cur: null, max: null },
 ];
 
+/** A made-up opponent for the preview. */
+function sampleEnemy(left: (total: number, offset?: number) => number): EnemySnapshot {
+  return {
+    card: { name: 'Velzyria', server: 1318, faction: 'elyos', className: 'assassin', level: 45, legion: null, gearScore: 2900, combatPower: 191_000, itemLevel: null, abyssRank: null, abyssPoints: null, lookup: 'ok' },
+    source: 'selected',
+    foe: true,
+    hpCur: 14_200,
+    hpMax: 23_400,
+    effects: [
+      { ...sampleBuff({ id: 21, name: 'Focused Evasion', icon: 'AS_SKILL_016', leftMs: left(5000, 1), durationMs: 5000, mine: false }), group: 'immune', ours: false },
+      { ...sampleBuff({ id: 22, name: 'Swift Edge', icon: 'Common_Abnormal_AttackSpeedUp', leftMs: left(12_000, 4), durationMs: 12_000, mine: false, stacks: 2 }), group: 'buff', ours: false },
+      { ...sampleBuff({ id: 23, name: 'Root', icon: 'Abnormal_HOLD', kind: 'debuff', leftMs: left(3000), durationMs: 3000 }), group: 'control', ours: true },
+      { ...sampleBuff({ id: 24, name: 'Poison', icon: 'Abnormal_DotHp', kind: 'debuff', leftMs: left(10_000, 2), durationMs: 10_000 }), group: 'debuff', ours: true },
+    ],
+    cooldowns: [
+      { skill: 13_130_000, name: 'Ambush', icon: 'AS_SKILL_016', leftMs: left(15_000, 3), totalMs: 15_000 },
+      { skill: 13_070_000, name: 'Shadow Walk', icon: 'AS_SKILL_006', leftMs: left(30_000, 9), totalMs: 50_600 },
+    ],
+    uses: [{ id: 1, skill: 13_130_000, name: 'Ambush', icon: 'AS_SKILL_016', agoMs: 3000 }],
+  };
+}
+
 /** A made-up fight for the "Walka" view: what the windows look like with things going on. */
 function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
   const now = Date.now();
@@ -324,6 +347,7 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
               { skill: 15_060_000, name: 'Hellfire', icon: 'SO_SKILL_006', leftMs: left(30_000, 7), totalMs: 30_000 },
             ],
       known: snap.effects.known,
+      enemy: snap.effects.enemy ?? sampleEnemy(left),
     },
   };
 }
@@ -346,7 +370,7 @@ export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
   boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
-  floaters: ['cdPopups', 'castLog', 'popups', 'stagger'],
+  floaters: ['cdPopups', 'castLog', 'popups', 'stagger', 'enemy'],
 };
 
 type Mode = 'live' | 'combat' | 'idle';
@@ -374,7 +398,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
             editMode: false,
             altMode: false,
             meter: { ...snap.meter, active: false, focus: null },
-            effects: { ...snap.effects, self: snap.effects.self.filter((b) => b.leftMs === null), target: [], cooldowns: [] },
+            effects: { ...snap.effects, self: snap.effects.self.filter((b) => b.leftMs === null), target: [], cooldowns: [], enemy: null },
           }
         : { ...snap, editMode: false, altMode: false };
   const sampleSummary: FightSummary = summary ?? { at: Date.now(), durationMs: 143_000, damage: 9_150_000, dps: 63_700, share: 0.238, rank: 2, of: 4, heal: 0, hps: 0, deaths: 0, boss: 'Multiverse Veltiras', detail: null };
@@ -388,6 +412,7 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     popups: <PopupsFloater snap={view} popups={[]} />,
     cdPopups: <CdPopupsFloater snap={view} popups={[]} />,
     castLog: <CastLogFloater snap={view} />,
+    enemy: <EnemyFloater snap={view} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -464,5 +489,6 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   popups: 'Powiadomienia o bufach',
   cdPopups: 'Powiadomienia o cooldownach',
   castLog: 'Użyte umiejętności',
+  enemy: 'Skille przeciwnika',
   alerts: 'Alerty',
 };

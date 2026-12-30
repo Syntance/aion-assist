@@ -13,6 +13,7 @@ import { SettingsWindow } from './components/Settings';
 import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
+import { EnemyFloater } from './components/enemy';
 import { CastLogFloater } from './components/castLog';
 import { CdPopupsFloater, useCdPopups } from './components/cdPopups';
 import { ClassOverlayFloater } from './components/classOverlay';
@@ -156,6 +157,7 @@ export function App() {
         <PartyBuffsFloater snap={snap} />
         <DebuffsFloater snap={snap} />
         <CooldownsFloater snap={snap} />
+        <EnemyFloater snap={snap} />
         <PetsPanel
           snap={snap}
           onFinder={() => setPetsOpen(true)}

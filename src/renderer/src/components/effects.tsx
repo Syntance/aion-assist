@@ -8,7 +8,7 @@ import { Panel, PreviewContext } from './Panel';
  * no window around them (the frame shows only in layout-edit mode so they can be moved).
  */
 
-const secText = (ms: number): string => {
+export const secText = (ms: number): string => {
   const s = ms / 1000;
   if (s < 10) return s.toFixed(1);
   if (s < 60) return String(Math.ceil(s));
@@ -19,7 +19,7 @@ const titleOf = (b: BuffView): string =>
   `${b.name ?? `Efekt #${b.id}`}${b.leftMs !== null ? ` · ${secText(b.leftMs)} s` : ''}${b.mine ? ' · twój' : ''} · nr ${b.key}`;
 
 /** One icon with a clock wipe over it, the stack count and the time under it. */
-export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready }: {
+export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, size, stacks, showTime, showName, debuff, ready, tone }: {
   id: number;
   icon: string | null;
   name: string | null;
@@ -34,13 +34,15 @@ export function IconTile({ id, icon, name, title, fraction, timeMs, warnSec, siz
   showName: boolean;
   debuff?: boolean;
   ready?: boolean;
+  /** immune: cannot be hurt or stunned now; control: stunned, thrown, rooted. */
+  tone?: 'immune' | 'control';
 }) {
   const warn = timeMs !== null && timeMs <= warnSec * 1000;
   const wipe = fraction === null ? 0 : 1 - Math.min(1, Math.max(0, fraction));
   return (
     <li className="flex flex-col items-center gap-0.5" title={title} style={{ width: size }}>
       <span
-        className={`on-game-icon relative block overflow-hidden rounded-[5px] bg-panel-head/70 text-ink ${debuff ? 'outline outline-1 outline-bad/80' : ''} ${ready ? 'outline outline-2 outline-good' : ''}`}
+        className={`on-game-icon relative block overflow-hidden rounded-[5px] bg-panel-head/70 text-ink ${debuff ? 'outline outline-1 outline-bad/80' : ''} ${ready ? 'outline outline-2 outline-good' : ''} ${tone === 'immune' ? 'outline outline-2 outline-accent' : tone === 'control' ? 'outline outline-2 outline-bad' : ''}`}
         style={{ width: size, height: size }}
       >
         <GameIcon icon={icon} name={name} id={id} size={size} />

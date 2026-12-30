@@ -14,8 +14,9 @@ describe('buff and cooldown packets (debug capture 2026-11-19)', () => {
   });
 
   it('reads every effect of a packet, and one marked removing as ended', () => {
-    const one = '13 8E14 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 00 BBFD3C4747391F4700D29046';
-    const gone = '13 9014 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 01 BBFD3C4747391F4700D29046';
+    // the "removing" bits share one byte: it comes with the first effect (00000010 = the second one ended)
+    const one = '13 8E14 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 02 BBFD3C4747391F4700D29046';
+    const gone = '13 9014 E7223508 1027000000000000 925EAA9AA2010000 9357 01 286FC700 BBFD3C4747391F4700D29046';
     const evs = decoder().decodeAll(hex(`2A38 9357 02 ${one} ${gone}`));
     expect(evs.map((e) => e.t)).toEqual(['buffAdd', 'buffEnd']);
     expect(evs[1]).toEqual({ t: 'buffEnd', target: 11_155, slots: [2576] });

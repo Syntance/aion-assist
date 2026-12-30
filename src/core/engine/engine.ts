@@ -3,6 +3,7 @@ import { dayKey } from '@shared/day';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
 import type { GameEvent } from '../protocol/events';
 import { baseSkill, buffSkill, EffectTracker, isPressRecord } from './effects';
+import { FoeSkills } from './foeSkills';
 import {
   classFromCode,
   classFromSkill,
@@ -12,6 +13,7 @@ import {
   type BuffView,
   type StaggerView,
   type EffectsSnapshot,
+  type EnemySnapshot,
   type EncounterRecord,
   type EncounterRow,
   type PlayerDetail,
@@ -48,6 +50,8 @@ const DAILY_KEEP_DAYS = 120;
 const SELF_FALLBACK_NAME = 'Ty';
 const FOE_ACTIVE_MS = 60_000;
 const FOCUS_MS = 12_000;
+/** How long the opponent window keeps a player after the last hit between you, with nobody selected. */
+const OPPONENT_HOLD_MS = 15_000;
 const HP_KEEP = 400;
 
 export interface DailyRecord {
@@ -488,7 +492,13 @@ export class Engine {
   /** Entities that died (players and NPCs): a dead boss no longer holds its fight open. */
   private readonly deadIds = new Set<number>();
 
-  private target: { name: string; source: TargetSnapshot['source']; at: number } | null = null;
+  private target: { id: number; name: string; source: TargetSnapshot['source']; at: number } | null = null;
+  /** The entity selected in the game (player, NPC, anything), as the game says. */
+  private selected: number | null = null;
+  /** Skills used by the players around, for the opponent window. */
+  private readonly foeSkills = new FoeSkills();
+  /** Server clock minus ours, from the last heartbeat. */
+  private clockOffset: number | null = null;
   /** Teleport pairing: `entityPlaced` + `mapLoad` within a few ms identify the local character. */
   private lastPlaced: { id: number; at: number } | null = null;
   private lastMapLoad = -Infinity;
@@ -718,6 +728,10 @@ export class Engine {
         profile.server = ev.server ?? profile.server;
         profile.className = classFromCode(ev.classCode) ?? profile.className;
         profile.legion = ev.legion ?? profile.legion;
+        if (ev.state) {
+          this.effects.replace(ev.id, ev.state.effects, now, this.clockOffset);
+          this.hp.set(ev.id, { cur: ev.state.hp, max: ev.state.maxHp, at: now });
+        }
         // ev.gearScore is NOT used: compared with the game it is another stat (Aeryn: 3783 in
         // the record vs 2873 in game). Other players' GS comes from their official profile.
         break;
@@ -791,6 +805,8 @@ export class Engine {
         this.npcCodes.clear();
         this.deadIds.clear();
         this.focus = null;
+        this.selected = null;
+        this.foeSkills.clear();
         this.markZoneLoad(now); // a teleport: the run (and its death count) continues until the map changes
         break;
       case 'damage':
@@ -961,6 +977,7 @@ export class Engine {
           if (this.casts.length > 80) this.casts.shift();
           this.dirty = true;
         }
+        if (ev.actor !== this.selfId) this.foeSkills.press(ev.actor, ev.skill, now, ev);
         // my side's casts feed the per-skill Casts column
         const name = this.playerName(ev.actor);
         if (name && this.meter && this.isMySide(name, ev.actor)) this.meter.cast(name, ev.skill);
@@ -969,7 +986,14 @@ export class Engine {
       case 'entityPlaced':
         this.lastPlaced = { id: ev.id, at: now };
         break;
+      case 'targetSelect':
+        this.selected = ev.id;
+        break;
+      case 'targetReset':
+        if (ev.id === null || ev.id === this.selected) this.selected = null;
+        break;
       case 'heartbeat':
+        this.clockOffset = ev.clock - now;
         break;
       case 'ping':
         this.ping = { ms: ev.ms, net: ev.net, late: ev.late, peak: ev.peak, at: now };
@@ -1157,7 +1181,7 @@ export class Engine {
       if (actorId === this.selfId) {
         this.touchDuel(this.duel(foe, foeId, now), now).dealt += amount;
         this.rival(target, now).dealt += amount;
-        this.target = { name: target, source: 'attacked', at: now };
+        this.target = { id: foeId, name: target, source: 'attacked', at: now };
         this.lookup(this.profile(target));
       }
     } else {
@@ -1166,7 +1190,7 @@ export class Engine {
         this.touchDuel(this.duel(foe, foeId, now), now).taken += amount;
         this.rival(actor, now).taken += amount;
         if (!this.target || this.target.source === 'attackedBy' || now - this.target.at > TARGET_HOLD_MS) {
-          this.target = { name: actor, source: 'attackedBy', at: now };
+          this.target = { id: foeId, name: actor, source: 'attackedBy', at: now };
         }
         this.lookup(this.profile(actor));
       }
@@ -1734,6 +1758,41 @@ export class Engine {
     };
   }
 
+  /** The player to watch: the one selected in the game, else the one you last traded damage with. Never your own party. */
+  private opponent(now: number): { id: number; name: string; source: EnemySnapshot['source'] } | null {
+    if (this.selected !== null && this.selected !== this.selfId) {
+      const name = this.entities.get(this.selected);
+      if (name !== undefined && !this.isMySide(name, this.selected)) return { id: this.selected, name, source: 'selected' };
+    }
+    if (this.target && now - this.target.at <= OPPONENT_HOLD_MS && !this.isMySide(this.target.name, this.target.id)) {
+      return { id: this.target.id, name: this.target.name, source: 'fight' };
+    }
+    return null;
+  }
+
+  private enemyView(now: number, view: (target: number) => BuffView[]): EnemySnapshot | null {
+    const foe = this.opponent(now);
+    if (!foe) return null;
+    const hp = this.hp.get(foe.id);
+    const dead = hp?.cur === 0;
+    // effects the game data does not know: put there by my side = a debuff
+    const ours = new Set<number>();
+    for (const b of this.effects.on(foe.id, now)) {
+      const caster = this.playerName(b.caster);
+      if (caster !== null && this.isMySide(caster, b.caster)) ours.add(b.id);
+    }
+    return {
+      card: this.card(foe.name),
+      source: foe.source,
+      foe: this.foes.has(foe.name),
+      hpCur: hp?.cur ?? null,
+      hpMax: hp?.max ?? null,
+      effects: dead ? [] : view(foe.id).map((b) => ({ ...b, ours: ours.has(b.id), group: 'buff' as const })),
+      cooldowns: this.foeSkills.cooldowns(foe.id, now).map((c) => ({ ...c, name: null, icon: null })),
+      uses: this.foeSkills.uses(foe.id, now, 30_000).map((u) => ({ id: u.id, skill: u.skill, name: null, icon: null, agoMs: now - u.at })),
+    };
+  }
+
   /** Buffs on you, your party and the boss you hit, plus your cooldowns. Names are filled in by the caller (the name dictionary lives there). */
   effectsSnapshot(now: number): EffectsSnapshot {
     const view = (target: number): BuffView[] => {
@@ -1772,6 +1831,7 @@ export class Engine {
       partyHp,
       casts: this.casts.filter((c) => now - c.at < 300_000).map((c) => ({ id: c.id, skill: c.skill, name: null, icon: null, agoMs: now - c.at })),
       target: this.focus ? view(this.focus.id) : [],
+      enemy: this.enemyView(now, view),
       cooldowns: this.effects.cooldowns(now).map((c) => ({ ...c, name: null, icon: null })),
       known: this.effects.known().map((k) => ({ ...k, name: null, icon: null })),
     };

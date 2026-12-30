@@ -106,6 +106,24 @@ export class EffectTracker {
   }
 
   /**
+   * Every effect an entity has right now (the list in a player's record): replaces what was known of it. A timed effect
+   * started earlier, so its time left comes from its end on the server clock; `clockOffset` = server clock minus ours.
+   */
+  replace(target: number, list: { slot: number; id: number; durationMs: number | null; caster: number; expiresAt: number | null }[], now: number, clockOffset: number | null): void {
+    this.buffs.delete(target);
+    for (const e of list) {
+      let start = now;
+      if (e.durationMs !== null) {
+        if (clockOffset === null || e.expiresAt === null) continue; // its time left is unknown
+        const left = Math.min(e.durationMs, e.expiresAt - (now + clockOffset));
+        if (left <= 0) continue;
+        start = now - (e.durationMs - left);
+      }
+      this.add(target, e.slot, e.id, e.durationMs, e.caster, start, e.expiresAt);
+    }
+  }
+
+  /**
    * A running effect was renewed. With both server end times its end moves by their difference (no clock sync needed);
    * without them durationMs counts from its first start.
    */

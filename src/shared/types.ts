@@ -82,7 +82,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'enemy'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -264,6 +264,32 @@ export const castLogSchema = z.object({
 });
 export type CastLogSettings = z.infer<typeof castLogSchema>;
 export const DEFAULT_CAST_LOG: CastLogSettings = castLogSchema.parse({});
+
+/** The opponent window: what the player you fight (or selected) has running and what they already used. */
+export const enemySchema = z.object({
+  /** selected: only the player you selected; auto: with nobody selected also the one you trade damage with. */
+  who: z.enum(['auto', 'selected']).default('auto'),
+  /** Only players of the other faction, or ones you already fought (off = every selected player outside your party). */
+  onlyFoes: z.boolean().default(false),
+  showHp: z.boolean().default(true),
+  showBuffs: z.boolean().default(true),
+  showDebuffs: z.boolean().default(true),
+  showCooldowns: z.boolean().default(true),
+  /** Their last skill uses, also ones without a cooldown. */
+  showUses: z.boolean().default(false),
+  /** Food, scrolls and potions. */
+  showItems: z.boolean().default(false),
+  /** Effects without an end (passives, stances) and auras, which the game renews every second or two. */
+  showPermanent: z.boolean().default(false),
+  minCooldownSec: z.number().int().min(3).max(120).default(5),
+  iconSize: z.number().int().min(18).max(64).default(32),
+  showNames: z.boolean().default(false),
+  hiddenBuffs: idList.default([]),
+  hiddenDebuffs: idList.default([]),
+  hiddenSkills: idList.default([]),
+});
+export type EnemySettings = z.infer<typeof enemySchema>;
+export const DEFAULT_ENEMY: EnemySettings = enemySchema.parse({});
 
 /** Pop-ups when a buff starts on you ("Bloodlust · trwa 7 s") or a tracked skill is ready again. */
 export const popupsSchema = z.object({
@@ -482,6 +508,7 @@ export const settingsSchema = z.object({
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
     debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
     cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
+    enemy: panelSchema.default({ x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
   }),
   opacity: z.number().min(0.05).max(1),
   /** Hide the overlay while the system cursor is visible (in-game menus). */
@@ -558,6 +585,7 @@ export const settingsSchema = z.object({
   effectsUi: effectsUiSchema.default(DEFAULT_EFFECTS_UI),
   popups: popupsSchema.default(DEFAULT_POPUPS),
   castLog: castLogSchema.default(DEFAULT_CAST_LOG),
+  enemy: enemySchema.default(DEFAULT_ENEMY),
   /** Per-class overlays; a class missing here uses DEFAULT_CLASS_OVERLAY. */
   classOverlays: z.partialRecord(z.enum(CLASS_NAMES), classOverlaySchema).default({}),
   /** All class overlays hide while you are dead and come back once you are up again. */
@@ -605,6 +633,7 @@ export const DEFAULT_SETTINGS: Settings = {
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
     debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
     cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
+    enemy: { x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
   },
   opacity: 0.94,
   hideOnCursor: true,
@@ -645,6 +674,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toolbar: { x: 1100, y: 24 },
   popups: DEFAULT_POPUPS,
   castLog: DEFAULT_CAST_LOG,
+  enemy: DEFAULT_ENEMY,
   classOverlays: {},
   classOverlayHideDead: false,
   controlWindow: { w: 1180, h: 820, maximized: false },
@@ -930,6 +960,30 @@ export interface CooldownView {
   maxCharges?: number;
 }
 
+/** What an effect means for the one fighting its owner. */
+export type EffectGroup = 'immune' | 'control' | 'debuff' | 'buff' | 'item' | 'aura';
+
+export interface EnemyEffect extends BuffView {
+  group: EffectGroup;
+  /** You or your party put it there. */
+  ours: boolean;
+}
+
+/** The player you selected or fight. Cooldowns are the ones the game sends with their presses; later cuts are not sent for others, so leftMs is the latest it can be. */
+export interface EnemySnapshot {
+  card: PlayerCard;
+  /** selected = your target in the game; fight = the one you last traded damage with. */
+  source: 'selected' | 'fight';
+  /** You already fought this player. */
+  foe: boolean;
+  hpCur: number | null;
+  hpMax: number | null;
+  effects: EnemyEffect[];
+  cooldowns: CooldownView[];
+  /** Their last skill uses, newest first. */
+  uses: EffectsSnapshot['casts'];
+}
+
 export interface EffectsSnapshot {
   self: BuffView[];
   party: { name: string; className: ClassName | null; buffs: BuffView[] }[];
@@ -939,6 +993,8 @@ export interface EffectsSnapshot {
   casts: { id: number; skill: number; name: string | null; icon: string | null; agoMs: number }[];
   /** Effects on the boss you hit (debuffs). */
   target: BuffView[];
+  /** The player you selected or fight; null = none. */
+  enemy: EnemySnapshot | null;
   cooldowns: CooldownView[];
   /** Your skills with a learned cooldown (the settings pick which to track). */
   known: { skill: number; name: string | null; icon: string | null; cooldownMs: number }[];
@@ -1069,7 +1125,7 @@ export interface PvpSnapshot {
 export interface TargetSnapshot {
   card: PlayerCard;
   record: RivalRecord | null;
-  /** How the target was picked: packets carry no "selected target", only combat. */
+  /** How the target was picked: by combat (the opponent window also follows the selected target). */
   source: 'attacked' | 'attackedBy';
 }
 

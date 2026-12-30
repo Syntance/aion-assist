@@ -23,6 +23,8 @@ export function decodeName(bytes: Uint8Array, maxCodePoints = 16): string | null
 /** Bounds-checked little-endian cursor. Throws DecodeError past the end. */
 export class Reader {
   pos: number;
+  private flagByte = 0;
+  private flagBit = 8;
 
   constructor(
     readonly buf: Uint8Array,
@@ -47,6 +49,15 @@ export class Reader {
   u8(): number {
     this.need(1);
     return this.buf[this.pos++];
+  }
+
+  /** A yes/no value. The game packs them: one byte holds eight in a row, wherever the other fields between them sit. */
+  bool(): boolean {
+    if (this.flagBit === 8) {
+      this.flagByte = this.u8();
+      this.flagBit = 0;
+    }
+    return (this.flagByte & (1 << this.flagBit++)) !== 0;
   }
 
   u16(): number {

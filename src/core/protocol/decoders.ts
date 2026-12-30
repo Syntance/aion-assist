@@ -291,6 +291,7 @@ function decodePlayerInfo(p: Uint8Array): GameEvent | null {
     }
   }
   const run = findLegionRun(p, classEnd);
+  const state = readPlayerState(p);
   return {
     t: 'player',
     id,
@@ -299,7 +300,87 @@ function decodePlayerInfo(p: Uint8Array): GameEvent | null {
     server: server ?? run?.server ?? null,
     legion: run?.legion ?? null,
     ...(gearScore !== null ? { gearScore } : {}),
+    ...(state !== null ? { state } : {}),
   };
+}
+
+type PlayerState = NonNullable<Extract<GameEvent, { t: 'player' }>['state']>;
+
+/**
+ * HP and the running effects inside a player record, by its layout: head, a state block whose optional fields are named by
+ * its mask, server, legion, then `<count V>` effects. All 127 records of the debug captures read to a plausible end
+ * (every timed effect ended within its own duration). Anything unexpected gives null: the rest of the record still counts.
+ */
+function readPlayerState(p: Uint8Array): PlayerState | null {
+  try {
+    const r = new Reader(p, 2);
+    r.varint();
+    const flags = r.u32();
+    const head = r.u8();
+    if ((flags & 0xf8000000) !== 0 || (head & 0xe0) !== 0) return null;
+    if ((head & 0x01) !== 0) r.skip(r.u8());
+    r.u32(); // class
+    if ((head & 0x02) !== 0) r.u8();
+    if ((head & 0x04) !== 0) r.u8();
+    if ((head & 0x08) !== 0) r.skip(5);
+    if ((head & 0x10) !== 0) r.u8();
+
+    const mask = r.u16();
+    r.skip(18); // position and facing
+    const optional = (sizes: [bit: number, bytes: number][]): void => {
+      for (const [bit, bytes] of sizes) if ((mask & bit) !== 0) r.skip(bytes);
+    };
+    optional([[0x01, 12], [0x02, 4], [0x04, 2], [0x08, 12], [0x10, 12], [0x20, 4]]);
+    r.u8();
+    const hp = r.varint();
+    const maxHp = r.varint();
+    r.skip(52); // the other gauges
+    optional([[0x40, 1], [0x80, 4], [0x100, 1], [0x200, 1]]);
+    if ((mask & 0x400) !== 0) r.varint();
+    optional([[0x800, 4], [0x1000, 4], [0x2000, 1], [0x4000, 4], [0x8000, 4]]);
+
+    if ((flags & 0x01) !== 0) r.u16(); // server
+    if ((flags & 0x02) !== 0) {
+      r.skip(8);
+      r.skip(r.varint()); // legion
+      r.skip(17);
+      r.skip(r.varint());
+    }
+    const count = r.varint();
+    if (hp < 0 || maxHp <= 0 || hp > maxHp * 2 || count < 0 || count > 200) return null;
+    const effects: PlayerState['effects'] = [];
+    for (let i = 0; i < count; i++) {
+      const e = readEffect(r);
+      if (e.id <= 0 || e.durationMs < -1) return null;
+      if (e.removing || e.durationMs > MAX_EFFECT_MS) continue;
+      effects.push({ slot: e.slot, id: e.id, durationMs: e.durationMs < 0 ? null : e.durationMs, caster: e.caster, expiresAt: e.expiresAt || null });
+    }
+    return { hp, maxHp, effects };
+  } catch (err) {
+    if (err instanceof DecodeError) return null;
+    throw err;
+  }
+}
+
+/** `<flags u8> <result u16> <target V> [<part u32> if flags & 1]`. A refused selection (result not 0) changes nothing. */
+function decodeTargetSelect(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const flags = r.u8();
+  const result = r.u16();
+  const id = r.varint();
+  if ((flags & 0x01) !== 0) r.u32();
+  if ((flags & 0xfe) !== 0 || r.remaining !== 0 || result !== 0) return null;
+  return { t: 'targetSelect', id: id > 0 ? id : null };
+}
+
+/** `<flags u8> <target V> [<part u32> if flags & 1]`: the target that was dropped. */
+function decodeTargetReset(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const flags = r.u8();
+  const id = r.varint();
+  if ((flags & 0x01) !== 0) r.u32();
+  if ((flags & 0xfe) !== 0 || r.remaining !== 0) return null;
+  return { t: 'targetReset', id: id > 0 ? id : null };
 }
 
 // --- pet collection (layouts verified by the PetTracker project on live captures) ---------------
@@ -632,9 +713,12 @@ interface EffectRecord {
 
 /**
  * One effect: `<flags u8> <slot V> <id u32> <duration ms i64> <ends at, server epoch ms i64> [<caster V> if flags & 1] <level u8>
- * [<source skill u32> if & 2] <removing u8> [<V> if & 4] [<u32> if & 8] [<12 bytes> if & 0x10]`. Higher flag bits are unknown.
- * Field order as the NotMeter reader has it (2026-12-22), checked against our captures.
+ * [<source skill u32> if & 2] <removing bit> [<V> if & 4] [<u32> if & 8] [<12 bytes> if & 0x10]`. Higher flag bits are unknown.
+ * The removing bits of effects that follow each other share one byte (eight per byte), so only the first effect has it.
+ * Checked against our captures (single effects and the lists inside player records).
  */
+const MAX_EFFECT_MS = 24 * 3_600_000;
+
 function readEffect(r: Reader): EffectRecord {
   const flags = r.u8();
   if ((flags & 0xe0) !== 0) throw new DecodeError('effect flags');
@@ -645,7 +729,7 @@ function readEffect(r: Reader): EffectRecord {
   const caster = (flags & 0x01) !== 0 ? r.varint() : 0;
   r.u8();
   if ((flags & 0x02) !== 0) r.u32();
-  const removing = r.u8() !== 0;
+  const removing = r.bool();
   if ((flags & 0x04) !== 0) r.varint();
   if ((flags & 0x08) !== 0) r.u32();
   if ((flags & 0x10) !== 0) r.skip(12);
@@ -662,7 +746,7 @@ function decodeBuffAdd(p: Uint8Array): GameEvent[] | null {
   const ended: number[] = [];
   for (let i = 0; i < count; i++) {
     const e = readEffect(r);
-    if (e.id <= 0 || e.durationMs < -1 || e.durationMs > 24 * 3_600_000) continue;
+    if (e.id <= 0 || e.durationMs < -1 || e.durationMs > MAX_EFFECT_MS) continue;
     if (e.removing) ended.push(e.slot);
     else out.push({ t: 'buffAdd', target, slot: e.slot, id: e.id, durationMs: e.durationMs < 0 ? null : e.durationMs, caster: e.caster, expiresAt: e.expiresAt || null });
   }
@@ -678,7 +762,7 @@ function decodeBuffRefresh(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const target = r.varint();
   const e = readEffect(r);
-  if (target <= 0 || e.id <= 0 || e.durationMs <= 0 || e.durationMs > 24 * 3_600_000) return null;
+  if (target <= 0 || e.id <= 0 || e.durationMs <= 0 || e.durationMs > MAX_EFFECT_MS) return null;
   return { t: 'buffRefresh', target, slot: e.slot, id: e.id, durationMs: e.durationMs, expiresAt: e.expiresAt || null };
 }
 
@@ -807,6 +891,8 @@ export class PacketDecoder {
     this.table.set(opcodes.buffRefresh, decodeBuffRefresh);
     this.table.set(opcodes.cooldownChange, decodeCooldownChange);
     this.table.set(opcodes.skillCharges, decodeSkillCharges);
+    this.table.set(opcodes.targetSelect, decodeTargetSelect);
+    this.table.set(opcodes.targetReset, decodeTargetReset);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.partyLeftInstance, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.abyssPoints, decodeAbyssPoints);

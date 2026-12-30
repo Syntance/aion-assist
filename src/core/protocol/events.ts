@@ -49,6 +49,8 @@ export type GameEvent =
       legion: string | null;
       /** Present only when the record carried two identical, plausible gear-score fields. */
       gearScore?: number;
+      /** HP and the effects the player already had when they came into view, when the record's layout is the known one. */
+      state?: { hp: number; maxHp: number; effects: { slot: number; id: number; durationMs: number | null; caster: number; expiresAt: number | null }[] };
     }
   | { t: 'death'; id: number; flag: number }
   | { t: 'zone' }
@@ -76,6 +78,10 @@ export type GameEvent =
   | { t: 'buffEnd'; target: number; slots: number[] }
   /** An effect already running was renewed: it now ends at expiresAt on the server clock; durationMs counts from its first start. */
   | { t: 'buffRefresh'; target: number; slot: number; id: number; durationMs: number; expiresAt: number | null }
+  /** The target you selected in the game; null = nothing selected. */
+  | { t: 'targetSelect'; id: number | null }
+  /** The game dropped your target; id = the one dropped, null = whichever it was. */
+  | { t: 'targetReset'; id: number | null }
   | { t: 'cooldownChange'; skill: number; leftMs: number }
   | { t: 'partyLeft' }
   | { t: 'abyssPoints'; points: number; limit: number }

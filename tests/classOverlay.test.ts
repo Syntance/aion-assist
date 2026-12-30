@@ -27,6 +27,7 @@ describe('class overlay', () => {
         { name: 'Bo', className: null, buffs: [poison, other] },
       ],
       partyHp: [],
+      enemy: null,
       casts: [],
       target: [],
       cooldowns: [],

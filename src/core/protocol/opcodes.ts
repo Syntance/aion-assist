@@ -37,6 +37,8 @@ export const OPCODE_NAMES = [
   'buffRefresh',
   'cooldownChange',
   'skillCharges',
+  'targetSelect',
+  'targetReset',
 ] as const;
 
 export type OpcodeName = (typeof OPCODE_NAMES)[number];
@@ -61,6 +63,10 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   cooldownChange: 0x4738,
   /** A charge of your skill came back: `<flags u8> <skill u32> <charges u8> [<ms V>]` (debug capture 2026-12-21). */
   skillCharges: 0x2238,
+  /** Your selected target: `<flags u8> <result u16> <target V> [<part u32> if flags & 1]`; result 0 = selected, target 0 = nothing (debug captures: 3190 of 3215 casts at a target went to it). */
+  targetSelect: 0x3438,
+  /** Your target was dropped by the game: `<flags u8> <target V>`, the one dropped (0 = any). */
+  targetReset: 0x3638,
   /** The party finder list: every listed party, each laid out like a roster (yours included, before the roster itself comes). */
   partyList: 0x0197,
   partyLeftWorld: 0x1392,

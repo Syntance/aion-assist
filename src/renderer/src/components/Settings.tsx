@@ -4,12 +4,13 @@ import { speak } from './floaters';
 import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
 import { CastLogSection } from './castLogSettings';
+import { EnemySection } from './enemySettings';
 import { ClassOverlaySettings } from './classOverlaySettings';
 import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settingsExtras';
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS i PvP', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny', enemy: 'Skille przeciwnika' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -175,7 +176,7 @@ function ColorSettingsSection({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
-const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay'] as const satisfies readonly PanelId[];
+const FLOATER_IDS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay', 'enemy'] as const satisfies readonly PanelId[];
 
 /** Windows voices the speech engine knows (the list fills in a moment after start). */
 function useVoices(): SpeechSynthesisVoice[] {
@@ -381,6 +382,7 @@ const FLOATER_HINT: Record<(typeof FLOATER_IDS)[number], string> = {
   castLog: 'Ikony umiejętności, których właśnie użyłeś; znikają po kilku sekundach. Które pokazywać i jak długo ustawisz niżej.',
   cdPopups: 'Okienko „gotowe”, gdy umiejętność wraca; z wyprzedzeniem odlicza sekundy, a po użyciu zmienia się w zielony ✓.',
   classOverlay: 'Główny buf twojej klasy duży (stacki, czas, pasek) i wybrane umiejętności z cooldownami. Każda klasa ma swoje ustawienia w zakładce Nakładki klas.',
+  enemy: 'Bufy, debuffy i użyte skille gracza, z którym walczysz w PvP, z czasem do powrotu. Opcje niżej.',
   popups: 'Okienko, gdy wejdzie na ciebie buf („Bloodlust · trwa 7 s”) albo umiejętność jest znów gotowa.',
   stagger: 'Pasek staggera bossa: ile punktów brakuje, ile boss wymaga, za ile sekund padnie przy obecnym tempie i ile trwa jeszcze stagger.',
   summary: 'Po walce: twoje obrażenia, DPS, wkład, miejsce w drużynie i procent trafień.',
@@ -711,6 +713,7 @@ function FloatersTab({ snap }: { snap: OverlaySnapshot }) {
         </Row>
       </Section>
       <CastLogSection snap={snap} myClass={myClass} />
+      <EnemySection snap={snap} myClass={myClass} />
       <Section title="Wygląd powiadomień">
         <Row title="Czas na ekranie (bufy)">
           <select className={`${control} w-24`} aria-label="Jak długo widać powiadomienie" value={cfg.showSec} onChange={(e) => set({ showSec: Number(e.target.value) })}>
@@ -907,6 +910,7 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   partyBuffs: 'Control+Shift+2',
   debuffs: 'Control+Shift+3',
   cooldowns: 'Control+Shift+4',
+  enemy: 'Control+Shift+9',
 };
 
 /** The shortcut that pins / unpins one window: unassigned until you choose modifiers and a key. */

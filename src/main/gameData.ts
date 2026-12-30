@@ -1,5 +1,6 @@
-import { SKILL_CLASS, type ClassName, type GameCatalog } from '@shared/types';
+import { SKILL_CLASS, type ClassName, type EffectGroup, type GameCatalog } from '@shared/types';
 import data from './data/effects.json';
+import groups from './data/effectGroups.json';
 
 /**
  * Names, kinds and icon files of game effects (buffs, debuffs, passives) and skills, by the ids the packets carry.
@@ -28,12 +29,14 @@ export function skillInfo(skill: number): GameInfo {
   return hit ? { name: hit[0] || null, icon: hit[1] || null, kind: null } : NONE;
 }
 
-/** The game-data key an effect id belongs to: its own id, or a shorter id of the same family. */
+/**
+ * The game-data key an effect id belongs to: its own id, or a shorter id of the same family (only skill effects, 9-10
+ * digits, have one: cutting a short id gave strangers' names, 10002 became 100 "Stun").
+ */
 function dataKey(id: number): number | null {
-  for (const key of [id, Math.floor(id / 100), Math.floor(id / 1000)]) {
-    if (effects[String(key)]) return key;
-    if (key < 1000) break;
-  }
+  if (effects[String(id)]) return id;
+  if (id < 100_000_000) return null;
+  for (const key of [Math.floor(id / 100), Math.floor(id / 1000)]) if (effects[String(key)]) return key;
   return null;
 }
 
@@ -91,4 +94,21 @@ export function effectInfo(id: number, skill: number | null): GameInfo & { key: 
   }
   const owner = owners[String(id)] ?? skill;
   return { ...(owner ? skillInfo(owner) : NONE), key: owner ? skillBase(owner) : id };
+}
+
+const GROUPS: [EffectGroup, Set<number>][] = [
+  ['immune', new Set(groups.immune)],
+  ['control', new Set(groups.control)],
+  ['item', new Set(groups.item)],
+  ['aura', new Set(groups.aura)],
+  ['debuff', new Set(groups.debuff)],
+  ['buff', new Set(groups.buff)],
+];
+
+/** What an effect on an opponent means. Effects neither table knows: a debuff when your side put it there, else a buff. */
+export function effectGroup(id: number, kind: GameInfo['kind'], ours: boolean): EffectGroup {
+  const short = id >= 100_000_000 ? Math.floor(id / 10) : id; // the last digit is the level
+  for (const [group, ids] of GROUPS) if (ids.has(id) || ids.has(short)) return group;
+  if (kind !== null) return kind === 'debuff' ? 'debuff' : 'buff';
+  return ours ? 'debuff' : 'buff';
 }

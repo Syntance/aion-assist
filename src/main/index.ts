@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { effectInfo, gameCatalog, skillInfo } from './gameData';
+import { effectGroup, effectInfo, gameCatalog, skillInfo } from './gameData';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, shell, ipcMain, Menu, nativeImage, screen, Tray, utilityProcess } from 'electron';
@@ -179,6 +179,19 @@ function main(): void {
       partyHp: e.partyHp,
       casts: e.casts.map((c) => ({ ...c, ...skillView(c.skill) })),
       target: shown(e.target),
+      enemy: e.enemy && {
+        ...e.enemy,
+        effects: e.enemy.effects
+          .map((b) => {
+            const named = buff(b);
+            const group = effectGroup(b.id, named.kind, b.ours);
+            return { ...named, ours: b.ours, group, name: named.name ?? (group === 'immune' ? 'Nietykalność' : null) };
+          })
+          // the dodge roll and the game's own sub-second markers say nothing about what the opponent used
+          .filter((b) => !(b.name && HIDDEN_BUFF.test(b.name)) && !(b.durationMs !== null && b.durationMs < 500 && b.group !== 'control')),
+        cooldowns: e.enemy.cooldowns.map((c) => ({ ...c, ...skillView(c.skill) })),
+        uses: e.enemy.uses.map((u) => ({ ...u, ...skillView(u.skill) })),
+      },
       cooldowns: e.cooldowns.map((c) => ({ ...c, ...skillView(c.skill) })),
       known: e.known.map((k) => ({ ...k, ...skillView(k.skill) })),
     };
