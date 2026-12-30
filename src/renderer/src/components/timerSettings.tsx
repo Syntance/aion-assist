@@ -79,7 +79,7 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           </thead>
           <tbody>
             {EVENT_IDS.map((id) => {
-              const t = eventTime(id, cfg.region, now, cfg.outland);
+              const t = eventTime(id, cfg.region, now);
               const a = alertOf(id);
               const name = EVENT_NAMES[id];
               return (
@@ -106,12 +106,6 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
             })}
           </tbody>
         </table>
-        <Row title="Godziny Abyss Outland" hint="Notatki do aktualizacji z 30 grudnia podają starty od 11:10 do 13:40 i od 20:10 do 23:40.">
-          <select className={`${control} w-56`} aria-label="Godziny Abyss Outland" value={cfg.outland} onChange={(e) => set({ outland: e.target.value === 'notes' ? 'notes' : 'half' })}>
-            <option value="half">Co pół godziny (:00 i :30)</option>
-            <option value="notes">Według notatek (:10 i :40)</option>
-          </select>
-        </Row>
       </Section>
       <CustomTimerSection list={cfg.custom} now={now} onChange={(custom) => set({ custom })} />
       <FieldBossSection snap={snap} now={now} set={set} />

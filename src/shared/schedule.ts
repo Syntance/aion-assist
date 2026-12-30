@@ -57,17 +57,13 @@ const every = (first: number, step: number): number[] => {
   return out;
 };
 
-/** Abyss Outland: every full and half hour, or the match starts of the patch notes of 2026-12-30. */
-export const OUTLAND_MODES = ['half', 'notes'] as const;
-export type OutlandMode = (typeof OUTLAND_MODES)[number];
-const OUTLAND_NOTES: Rule = { times: [...every(at(11, 10), 30).filter((m) => m <= at(13, 40)), ...every(at(20, 10), 30).filter((m) => m <= at(23, 40))] };
-
 const RULES: Record<EventId, Rule> = {
   shugo: { times: every(0, 60), openMin: 3 },
   rift: { times: every(at(2), 180), openMin: 10 },
   invasion: { times: every(30, 60), openMin: 3 },
   battlefield: { times: [at(11), at(19)], openMin: [180, 120] },
-  outland: { times: every(0, 30) },
+  // match starts: 11:10-13:40 and 20:10-23:40 (patch notes of 2026-12-30)
+  outland: { times: [...every(at(11, 10), 30).filter((m) => m <= at(13, 40)), ...every(at(20, 10), 30)] },
   // the resets happen at one moment in the whole world: 16:00 in Seoul
   dailyReset: { times: [at(16)], timeZone: 'Asia/Seoul' },
   weeklyReset: { times: [at(16)], days: [3], timeZone: 'Asia/Seoul' },
@@ -76,7 +72,8 @@ const RULES: Record<EventId, Rule> = {
   argo: { times: every(at(10, 30), 720) },
   artifactSiege: { times: [at(21)], days: [4, 6], openMin: 30 },
   siegeBosses: { times: [at(21, 30)], days: [4, 6], openMin: 30 },
-  middleSiegeBosses: { times: [at(21, 30)], days: [1, 4, 6], openMin: 30 },
+  // Thursday and Saturday 20:30 (patch notes of 2026-12-30)
+  middleSiegeBosses: { times: [at(20, 30)], days: [4, 6], openMin: 30 },
   nahma: { times: [at(21)], days: [0, 5], openMin: 30 },
 };
 
@@ -110,12 +107,12 @@ const DAY_MS = 86_400_000;
 const cache = new Map<string, EventTime & { from: number; until: number }>();
 
 /** `slot` keeps apart callers that ask about different moments, so they do not throw out each other's result. */
-export function eventTime(id: EventId, region: ScheduleRegion, now: number, outland: OutlandMode = 'half', slot = ''): EventTime {
-  const key = `${region}:${id}:${outland}:${slot}`;
+export function eventTime(id: EventId, region: ScheduleRegion, now: number, slot = ''): EventTime {
+  const key = `${region}:${id}:${slot}`;
   const kept = cache.get(key);
   // good until the next start or close, unless the clock was turned back
   if (kept && now < kept.until && now >= kept.from) return { next: kept.next, openUntil: kept.openUntil };
-  const rule = id === 'outland' && outland === 'notes' ? OUTLAND_NOTES : RULES[id];
+  const rule = RULES[id];
   const zone = rule.timeZone ?? SCHEDULE_REGIONS[region].timeZone;
   const midnight = Math.floor(wallClock(now, zone) / DAY_MS) * DAY_MS;
   let next = Infinity;
@@ -150,7 +147,7 @@ const minutes = (n: number): string => (n === 1 ? 'minutę' : n % 10 >= 2 && n %
 
 /** Notices whose moment lies between the last look and now. A long gap (sleep, first look) raises nothing old. */
 export function dueNotices(
-  cfg: { region: ScheduleRegion; events: Partial<Record<EventId, EventAlert>>; bossAlerts: readonly number[]; bossLeadMin: number; outland?: OutlandMode; custom?: readonly CustomTimer[] },
+  cfg: { region: ScheduleRegion; events: Partial<Record<EventId, EventAlert>>; bossAlerts: readonly number[]; bossLeadMin: number; custom?: readonly CustomTimer[] },
   bosses: readonly FieldBossState[],
   before: number,
   now: number,
@@ -171,7 +168,7 @@ export function dueNotices(
   };
   for (const id of EVENT_IDS) {
     const a = cfg.events[id];
-    if (a?.on) repeated(id, EVENT_NAMES[id], a, (after, slot) => eventTime(id, cfg.region, after, cfg.outland, slot).next, id === 'battlefield' ? 'otwiera zapisy' : 'właśnie się zaczyna');
+    if (a?.on) repeated(id, EVENT_NAMES[id], a, (after, slot) => eventTime(id, cfg.region, after, slot).next, id === 'battlefield' ? 'otwiera zapisy' : 'właśnie się zaczyna');
   }
   for (const t of cfg.custom ?? []) if (t.alert.on) repeated(`custom:${t.id}`, t.name, t.alert, (after) => customNext(t, after), 'już teraz');
   for (const b of bosses) {

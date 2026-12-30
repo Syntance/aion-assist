@@ -47,7 +47,7 @@ interface TimerRow {
 export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'>, now: number): TimerRow[] {
   const cfg = snap.settings.timers;
   const rows: TimerRow[] = cfg.shown.map((id) => {
-    const t = eventTime(id, cfg.region, now, cfg.outland);
+    const t = eventTime(id, cfg.region, now);
     return t.openUntil !== null
       ? { key: id, name: EVENT_NAMES[id], text: `${openText(id)}, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
       : { key: id, name: EVENT_NAMES[id], text: countdown(t.next - now), on: false, sort: t.next };

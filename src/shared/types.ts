@@ -1,5 +1,5 @@
 import { DPS_MODES } from './dps';
-import { EVENT_IDS, OUTLAND_MODES } from './schedule';
+import { EVENT_IDS } from './schedule';
 import type { FieldBossState } from './fieldBosses';
 import { z } from 'zod';
 import type { PetRow, PetsSnapshot } from './pets';
@@ -380,7 +380,8 @@ export const timersSchema = z.object({
   region: z.enum(['eu', 'nae', 'naw', 'sa', 'asia']).default('eu'),
   /** Events listed in the window. */
   shown: z.array(z.enum(EVENT_IDS)).max(EVENT_IDS.length).default(['invasion', 'shugo', 'rift', 'outland', 'artifactSiege', 'siegeBosses']),
-  outland: z.enum(OUTLAND_MODES).default('half'),
+  /** Saved lists without it are from before Abyss Outland, see addOutland in store.ts. */
+  hasOutland: z.literal(true).default(true),
   custom: z.array(customTimerSchema).max(50).default([]),
   events: z.partialRecord(z.enum(EVENT_IDS), eventAlertSchema).default({}),
   /** Field bosses with a notice; they are listed in the window too. */

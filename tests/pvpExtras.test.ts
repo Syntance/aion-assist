@@ -144,6 +144,12 @@ describe('timetable', () => {
     expect(eventTime('siegeBosses', 'eu', Date.UTC(2026, 6, 2, 12)).next).toBe(Date.UTC(2026, 6, 2, 19, 30));
   });
 
+  it('has the bosses of the middle Abyss on Thursday and Saturday at 20:30', () => {
+    const thursday = Date.UTC(2026, 11, 31, 19, 30);
+    expect(eventTime('middleSiegeBosses', 'eu', T0).next).toBe(thursday);
+    expect(eventTime('middleSiegeBosses', 'eu', thursday).next).toBe(thursday + 2 * 86_400_000);
+  });
+
   it('knows an event that is on', () => {
     expect(eventTime('shugo', 'eu', T0 + 60_000)).toEqual({ next: T0 + 3_600_000, openUntil: T0 + 180_000 });
   });
@@ -222,24 +228,29 @@ describe('own timers', () => {
 describe('Abyss Outland', () => {
   const at = (hour: number, minute = 0): number => Date.UTC(2026, 11, 30, hour - 1, minute); // Berlin
 
-  it('comes every full and half hour, or at the starts of the patch notes', () => {
-    expect(eventTime('outland', 'eu', at(16, 5)).next).toBe(at(16, 30));
-    expect(eventTime('outland', 'eu', at(16, 30)).next).toBe(at(17));
-    expect(eventTime('outland', 'eu', at(11), 'notes').next).toBe(at(11, 10));
-    expect(eventTime('outland', 'eu', at(13, 40), 'notes').next).toBe(at(20, 10));
-    expect(eventTime('outland', 'eu', at(23, 40), 'notes').next).toBe(at(35, 10));
+  it('starts every half hour in its two windows, on the region clock', () => {
+    const next = (now: number): number => eventTime('outland', 'eu', now).next;
+    expect(next(at(9))).toBe(at(11, 10));
+    expect(next(at(12, 9))).toBe(at(12, 10));
+    expect(next(at(12, 10))).toBe(at(12, 40));
+    expect(next(at(13, 40))).toBe(at(20, 10));
+    expect(next(at(23, 10))).toBe(at(23, 40));
+    expect(next(at(23, 40))).toBe(at(35, 10));
+    // 11:10 in New York
+    expect(eventTime('outland', 'nae', Date.UTC(2026, 11, 30, 12)).next).toBe(Date.UTC(2026, 11, 30, 16, 10));
   });
 
   it('is told ahead even by as long as the gap between two of them', () => {
     const cfg = { ...DEFAULT_TIMERS, events: { outland: { on: true, leadMin: 30, atStart: true } } };
-    expect(dueNotices(cfg, [], at(16) - 500, at(16) + 500).map((n) => n.text)).toEqual(['Abyss Outland za 30 minut', 'Abyss Outland właśnie się zaczyna']);
+    expect(dueNotices(cfg, [], at(12, 10) - 500, at(12, 10) + 500).map((n) => n.text)).toEqual(['Abyss Outland za 30 minut', 'Abyss Outland właśnie się zaczyna']);
   });
 
   it('joins a list saved before it once', () => {
-    const old = { ...DEFAULT_TIMERS, shown: ['shugo' as const], outland: undefined };
-    Reflect.deleteProperty(old, 'outland');
+    const old = { ...DEFAULT_TIMERS, shown: ['shugo' as const], hasOutland: undefined };
+    Reflect.deleteProperty(old, 'hasOutland');
     expect(salvageSettings({ timers: old }).timers.shown).toEqual(['shugo', 'outland']);
     expect(salvageSettings({ timers: { ...old, outland: 'half' } }).timers.shown).toEqual(['shugo']);
+    expect(salvageSettings({ timers: { ...old, hasOutland: true } }).timers.shown).toEqual(['shugo']);
   });
 });
 

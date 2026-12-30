@@ -51,9 +51,9 @@ function mergeTargetWindow(raw: unknown): unknown {
   return out;
 }
 
-/** Abyss Outland came to the timers later: a list saved before it gets it once (it can be taken off again). */
+/** Abyss Outland came to the timers later: a list saved before it gets it once (it can be taken off again). 0.1.122 marked such lists with `outland`. */
 function addOutland(raw: unknown): unknown {
-  if (!isRecord(raw) || !isRecord(raw.timers) || 'outland' in raw.timers) return raw;
+  if (!isRecord(raw) || !isRecord(raw.timers) || 'hasOutland' in raw.timers || 'outland' in raw.timers) return raw;
   const { shown } = raw.timers;
   if (!Array.isArray(shown) || shown.includes('outland')) return raw;
   return { ...raw, timers: { ...raw.timers, shown: [...shown, 'outland'] } };
