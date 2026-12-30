@@ -11,7 +11,6 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   meter: { label: 'Licznik DPS', icon: 'M3 13V8M8 13V3M13 13V6' },
   pvp: { label: 'PvP', icon: 'M3 3l8 8M13 3L5 11M3.5 12.5l1.5-1.5M12.5 12.5L11 11M2.5 9.5l4 4M13.5 9.5l-4 4' },
   target: { label: 'Cel', icon: 'M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M8 4.5a3.5 3.5 0 1 0 0.01 0Z' },
-  daily: { label: 'Dzisiaj', icon: 'M2.5 4h11v9.5h-11ZM2.5 7h11M5.5 2.5v3M10.5 2.5v3' },
   pets: { label: 'Zwierzaki', icon: 'M2.500 4.500L4.500 7H9.500L10.800 4.200 13 3.500l1 1.800-.7 1H12L11.200 8.200V13.500H9.800V10H6.200V13.500H4.800V8.500L4.500 7M12 4.800h.01' },
   boss: { label: 'HP bossa', icon: 'M2 6.500h12v3H2ZM8 2.500v2M5 3.500l1 1.500M11 3.500l-1 1.500M3 12.500h10' },
   alerts: { label: 'Alerty', icon: 'M4 11V7a4 4 0 0 1 8 0v4l1.500 1.500h-11ZM6.800 14h2.400' },

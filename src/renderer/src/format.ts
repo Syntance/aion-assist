@@ -13,11 +13,6 @@ export function grouped(value: number | null | undefined): string {
   return Math.round(value).toLocaleString('pl-PL');
 }
 
-export function signed(value: number | null | undefined): string {
-  if (value == null) return '—';
-  return `${value >= 0 ? '+' : '−'}${grouped(Math.abs(value))}`;
-}
-
 export function percent(share: number): string {
   return `${(share * 100).toFixed(1)}%`;
 }

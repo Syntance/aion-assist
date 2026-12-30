@@ -21,8 +21,6 @@ const dailySchema = z.object({
   apLast: z.number().nullable(),
   apBanked: z.number(),
   apLimit: z.number().nullable(),
-  rpStart: z.number().nullable(),
-  rpLast: z.number().nullable(),
   kills: z.number(),
   deaths: z.number(),
   assists: z.number(),
@@ -50,6 +48,12 @@ function mergeTargetWindow(raw: unknown): unknown {
   return out;
 }
 
+/** The "Dzisiaj" window is gone; a shortcut saved for it would make the whole list of shortcuts invalid. */
+function dropDailyWindow(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.panelHotkeys) || !('daily' in raw.panelHotkeys)) return raw;
+  return { ...raw, panelHotkeys: Object.fromEntries(Object.entries(raw.panelHotkeys).filter(([id]) => id !== 'daily')) };
+}
+
 /** Abyss Outland came to the timers later: a list saved before it gets it once (it can be taken off again). 0.1.122 marked such lists with `outland`. */
 function addOutland(raw: unknown): unknown {
   if (!isRecord(raw) || !isRecord(raw.timers) || 'hasOutland' in raw.timers || 'outland' in raw.timers) return raw;
@@ -63,7 +67,7 @@ function addOutland(raw: unknown): unknown {
  * must not reset all the others to their defaults.
  */
 export function salvageSettings(saved: unknown): Settings {
-  const raw = addOutland(mergeTargetWindow(saved));
+  const raw = addOutland(dropDailyWindow(mergeTargetWindow(saved)));
   const full = settingsSchema.safeParse(raw);
   if (full.success) return full.data;
   const src = typeof raw === 'object' && raw !== null ? new Map(Object.entries(raw)) : new Map<string, unknown>();

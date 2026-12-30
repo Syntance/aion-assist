@@ -69,7 +69,7 @@ describe('hidden opponents', () => {
     const e = new Engine({ store: { rivals: {}, daily: {} }, fightIdleMs: () => 8000 });
     e.apply({ t: 'self', id: 9020, name: 'Me', server: 1318, classCode: 17, level: 45 }, T0);
     for (const ev of decode(playerRecord(5000, 'Testowy'))) e.apply(ev, T0);
-    e.applyLookup('Testowy', { combatPower: 1, itemLevel: 2, abyssRank: 7, abyssPoints: null, className: null, level: null, legion: null }, T0);
+    e.applyLookup('Testowy', { combatPower: 1, itemLevel: 2, abyssRank: 7, abyssPoints: null, className: null, level: null, legion: null });
     expect(e.cardFor('Testowy')).toMatchObject({ gearScore: 2806, combatPower: 174_395, abyssRank: 7 });
   });
 });
@@ -332,6 +332,10 @@ describe('Abyss Outland', () => {
     const old = { showDamage: false };
     expect(salvageSettings({ pvpSession: old }).pvpSession.folded).toEqual([]);
     expect(salvageSettings({ pvpSession: { ...old, folded: ['theirs'] } }).pvpSession.folded).toEqual(['theirs']);
+  });
+
+  it('drops the shortcut of the removed "Dzisiaj" window and keeps the others', () => {
+    expect(salvageSettings({ panelHotkeys: { daily: 'Control+Alt+4', timers: 'Control+Alt+5' } }).panelHotkeys).toEqual({ timers: 'Control+Alt+5' });
   });
 
   it('joins a list saved before it once', () => {

@@ -169,10 +169,9 @@ export class Armory {
     server: number | null,
     region: Settings['region'],
     done: (outcome: Outcome) => void,
-    force = false,
   ): void {
     const cached = this.cache.get(name);
-    if (!force && cached && Date.now() - cached.at < CACHE_MS) {
+    if (cached && Date.now() - cached.at < CACHE_MS) {
       done(cached.outcome);
       return;
     }

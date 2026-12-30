@@ -1,7 +1,7 @@
 import { DPS_MODES, type DpsMode } from '@shared/dps';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { speak } from './floaters';
-import { CLASS_LEGEND, ClassIcon, ClassIconSetContext, hasAltClassIcons } from './ClassIcon';
+import { CLASS_LEGEND, ClassIcon } from './ClassIcon';
 import { FpsAccess } from './FpsAccess';
 import { CastLogSection } from './castLogSettings';
 import { EnemySection } from './enemySettings';
@@ -11,7 +11,7 @@ import { CatalogPicker, LivePreview, PREVIEW_FOR, WindowOpacity } from './settin
 import { acceleratorLabel, buildAccelerator, DEFAULT_HOTKEYS, HOTKEY_KEYS, isValidAccelerator, MODIFIERS, splitAccelerator } from '@shared/keys';
 import { DEFAULT_CLASS_COLORS, DEFAULT_COLORS, DEFAULT_TAG_BG, DEFAULT_TAG_TEXT, DEFAULT_BOSS_FLOATER, PANEL_IDS, type ColorSettings, type OverlaySnapshot, type PanelId, type Settings } from '@shared/types';
 
-export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS', pvp: 'PvP', target: 'Cel', daily: 'Dzisiaj', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny', pvpSession: 'Sesja PvP', timers: 'Timery', flight: 'Czas lotu' };
+export const PANEL_LABEL: Record<PanelId, string> = { meter: 'DPS', pvp: 'PvP', target: 'Cel', pets: 'Zwierzaki', boss: 'HP bossa', stagger: 'Stagger bossa', popups: 'Powiadomienia o bufach', cdPopups: 'Powiadomienia o cooldownach', castLog: 'Użyte umiejętności', classOverlay: 'Nakładka klasy', alerts: 'Alerty', summary: 'Podsumowanie walki', buffs: 'Twoje bufy', partyBuffs: 'Bufy drużyny', debuffs: 'Debuffy na bossie', cooldowns: 'Cooldowny', pvpSession: 'Sesja PvP', timers: 'Timery', flight: 'Czas lotu' };
 const REGIONS: Settings['region'][] = ['eu', 'nae', 'naw', 'sa', 'asia'];
 
 type TabId = 'look' | 'floaters' | 'classes' | 'meter' | 'boss' | 'buffs' | 'alerts' | 'timers' | 'pets' | 'behavior' | 'hotkeys' | 'privacy' | 'about';
@@ -80,36 +80,6 @@ export const Section = ({ title, children }: { title: string; children: ReactNod
 
 export const control = 'rounded-[6px] border border-line bg-panel-head px-2 py-1 text-[12px] text-ink';
 const button = 'rounded-[6px] bg-panel-head px-3 py-1.5 text-[12px] font-semibold text-ink ring-1 ring-line hover:bg-line';
-
-function ClassLegend({ snap }: { snap: OverlaySnapshot }) {
-  const api = window.overlay;
-  return (
-    <Section title="Ikony klas">
-      <Row title="Zestaw ikon" hint={hasAltClassIcons ? 'Zestaw 1: emblematy z listy klas. Zestaw 2: kolorowe herby. Zmiana działa od razu we wszystkich oknach.' : 'Drugi zestaw nie jest dostępny w tej wersji (grafik nie ma w repozytorium).'}>
-        <select
-          className={control}
-          aria-label="Zestaw ikon klas"
-          value={snap.settings.classIcons}
-          disabled={!hasAltClassIcons}
-          onChange={(e) => api.updateSettings({ classIcons: e.target.value === 'alt' ? 'alt' : 'game' })}
-        >
-          <option value="game">Zestaw 1</option>
-          <option value="alt">Zestaw 2</option>
-        </select>
-      </Row>
-      <ClassIconSetContext.Provider value={snap.settings.classIcons}>
-      <ul className="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-1.5 p-0">
-        {CLASS_LEGEND.map((c) => (
-          <li key={c.id} className="flex items-center gap-2.5 rounded-[8px] bg-row px-2.5 py-1.5">
-            <ClassIcon className={c.id} size={30} />
-            <span className="text-[13px] font-semibold">{c.label}</span>
-          </li>
-        ))}
-      </ul>
-      </ClassIconSetContext.Provider>
-    </Section>
-  );
-}
 
 export function ColorInput({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
   return (
@@ -813,7 +783,6 @@ function Look({ snap }: { snap: OverlaySnapshot }) {
           <Switch label="Lobby w oknie DPS" checked={settings.showLobby} onChange={(v) => api.updateSettings({ showLobby: v })} />
         </Row>
       </Section>
-      <ClassLegend snap={snap} />
       <ColorSettingsSection snap={snap} />
       <Section title="Przezroczystość">
         <Row title="Krycie okien" hint="Przyciemnia tylko tło okien z licznikami (do 5%); napisy i ikony zostają w pełni widoczne. Pasek, historia i ustawienia zawsze mają pełne tło.">
@@ -902,7 +871,6 @@ const PANEL_KEY_SUGGESTION: Record<PanelId, string> = {
   meter: 'Control+Alt+1',
   pvp: 'Control+Alt+2',
   target: 'Control+Alt+3',
-  daily: 'Control+Alt+4',
   pets: 'Control+Alt+6',
   boss: 'Control+Alt+7',
   alerts: 'Control+Alt+8',

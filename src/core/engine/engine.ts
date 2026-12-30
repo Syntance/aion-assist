@@ -13,7 +13,6 @@ import {
   classFromSkill,
   factionFromServer,
   type ClassName,
-  type DailySnapshot,
   type BuffView,
   type StaggerView,
   type EffectsSnapshot,
@@ -73,8 +72,6 @@ export interface DailyRecord {
   apLast: number | null;
   apBanked: number;
   apLimit: number | null;
-  rpStart: number | null;
-  rpLast: number | null;
   kills: number;
   deaths: number;
   assists: number;
@@ -362,8 +359,6 @@ const emptyDaily = (): DailyRecord => ({
   apLast: null,
   apBanked: 0,
   apLimit: null,
-  rpStart: null,
-  rpLast: null,
   kills: 0,
   deaths: 0,
   assists: 0,
@@ -1037,7 +1032,7 @@ export class Engine {
   }
 
 
-  applyLookup(name: string, result: LookupResult | 'notfound' | 'error' | 'busy', now: number): void {
+  applyLookup(name: string, result: LookupResult | 'notfound' | 'error' | 'busy'): void {
     const profile = this.profile(name);
     if (result === 'busy') {
       profile.lookup = 'idle'; // queue was full: retried on a later snapshot
@@ -1059,12 +1054,6 @@ export class Engine {
     profile.className = profile.className ?? result.className;
     profile.level = profile.level ?? result.level;
     profile.legion = profile.legion ?? result.legion;
-    if (name === this.selfName && result.abyssPoints !== null) {
-      const day = this.day(now);
-      day.rpStart ??= result.abyssPoints;
-      day.rpLast = result.abyssPoints;
-      this.dirty = true;
-    }
   }
 
   get selfCharacter(): { name: string; server: number | null } | null {
@@ -1949,22 +1938,5 @@ export class Engine {
 
   selfSnapshot(): PlayerCard | null {
     return this.selfName ? this.card(this.selfName) : null;
-  }
-
-  dailySnapshot(now: number): DailySnapshot {
-    const date = dayKey(now);
-    const day = this.opts.store.daily[date] ?? emptyDaily();
-    const self = this.selfName ? this.profile(this.selfName) : null;
-    return {
-      date,
-      apGained: day.apStart !== null && day.apLast !== null ? day.apBanked + day.apLast - day.apStart : null,
-      apWeek: day.apLast !== null && day.apLimit !== null ? { points: day.apLast, limit: day.apLimit } : null,
-      rankPointsGained: day.rpStart !== null && day.rpLast !== null ? day.rpLast - day.rpStart : null,
-      rankPoints: day.rpLast,
-      abyssRank: self?.abyssRank ?? null,
-      kills: day.kills,
-      deaths: day.deaths,
-      assists: day.assists,
-    };
   }
 }

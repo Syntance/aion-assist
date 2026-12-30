@@ -3,7 +3,7 @@ import { DemoSource } from '@core/demo';
 import { PacketDecoder } from '@core/protocol/decoders';
 import { DEFAULT_OPCODES } from '@core/protocol/opcodes';
 import { W } from './helpers';
-import { dayKey, Engine, type EngineStore } from '@core/engine/engine';
+import { dayKey, Engine, type DailyRecord, type EngineStore } from '@core/engine/engine';
 import type { GameEvent } from '@core/protocol/events';
 import { classFromCode, factionFromServer, type EncounterRecord } from '@shared/types';
 
@@ -143,7 +143,7 @@ describe('PvP tracking', () => {
     engine.apply(kill(ENEMY, SELF, 'SilentDeath', 1318), T0 + 1000);
     expect(engine.pvpSnapshot(T0 + 1000)).toMatchObject({ kills: 1, deaths: 0, assists: 0 });
     expect(store.rivals.Milenium.wins).toBe(1);
-    expect(engine.dailySnapshot(T0 + 1000).kills).toBe(1);
+    expect(store.daily[dayKey(T0)]?.kills).toBe(1);
   });
 
   it('does not count a mob kill (victim is not a known player)', () => {
@@ -171,7 +171,7 @@ describe('PvP tracking', () => {
     if (ev && ev.t === 'kill') engine.apply({ ...ev, target: SELF }, T0);
     expect(engine.pvpSnapshot(T0)).toMatchObject({ deaths: 1, kills: 0 });
     expect(store.rivals.Bebeow.losses).toBe(1);
-    expect(engine.dailySnapshot(T0).deaths).toBe(1);
+    expect(store.daily[dayKey(T0)]?.deaths).toBe(1);
   });
 
   it('ignores combat deaths without a kill record and the despawn variant', () => {
@@ -674,38 +674,33 @@ describe('focus target', () => {
 });
 
 describe('daily counters', () => {
+  /** As the PvP history shows it. */
+  const gained = (d: DailyRecord | undefined) => (d && d.apStart !== null && d.apLast !== null ? d.apBanked + d.apLast - d.apStart : null);
+
   it('tracks AP gained today, across a weekly reset', () => {
-    const { engine } = setup();
+    const { engine, store } = setup();
     engine.apply({ t: 'abyssPoints', points: 132_456, limit: 2_500_000 }, T0);
-    expect(engine.dailySnapshot(T0).apGained).toBe(0);
+    expect(gained(store.daily[dayKey(T0)])).toBe(0);
     engine.apply({ t: 'abyssPoints', points: 133_369, limit: 2_500_000 }, T0 + 1000);
-    expect(engine.dailySnapshot(T0 + 1000)).toMatchObject({ date: dayKey(T0), apGained: 913, apWeek: { points: 133_369, limit: 2_500_000 } });
+    expect(gained(store.daily[dayKey(T0)])).toBe(913);
     engine.apply({ t: 'abyssPoints', points: 200, limit: 2_500_000 }, T0 + 2000); // weekly reset
     engine.apply({ t: 'abyssPoints', points: 500, limit: 2_500_000 }, T0 + 3000);
-    expect(engine.dailySnapshot(T0 + 3000).apGained).toBe(913 + 300);
+    expect(gained(store.daily[dayKey(T0)])).toBe(913 + 300);
   });
 
   it('starts a fresh record the next day', () => {
-    const { engine } = setup();
+    const { engine, store } = setup();
     engine.apply({ t: 'abyssPoints', points: 1000, limit: 2_500_000 }, T0);
     engine.apply({ t: 'abyssPoints', points: 1500, limit: 2_500_000 }, T0 + 1000);
     const tomorrow = T0 + 24 * 3_600_000;
     engine.apply({ t: 'abyssPoints', points: 1700, limit: 2_500_000 }, tomorrow);
-    expect(engine.dailySnapshot(tomorrow).apGained).toBe(0);
-  });
-
-  it('tracks ranking points from own profile lookups', () => {
-    const { engine } = setup();
-    const base = { combatPower: 146_200, itemLevel: 2748, abyssRank: 412, className: null, level: 45, legion: null };
-    engine.applyLookup('SilentDeath', { ...base, abyssPoints: 18_000 }, T0);
-    engine.applyLookup('SilentDeath', { ...base, abyssRank: 400, abyssPoints: 18_240 }, T0 + 600_000);
-    expect(engine.dailySnapshot(T0 + 600_000)).toMatchObject({ rankPointsGained: 240, rankPoints: 18_240, abyssRank: 400 });
+    expect(gained(store.daily[dayKey(tomorrow)])).toBe(0);
   });
 });
 
 describe('demo source', () => {
   it('drives every panel', () => {
-    const { engine } = setup();
+    const { engine, store } = setup();
     const demo = new DemoSource();
     let now = T0;
     for (let i = 0; i < 450; i++) {
@@ -716,7 +711,7 @@ describe('demo source', () => {
     const pvp = engine.pvpSnapshot(now);
     expect(pvp.kills + pvp.deaths).toBeGreaterThan(0);
     expect(engine.pvpSnapshot(now).session).not.toBeNull();
-    expect(engine.dailySnapshot(now).apGained).toBeGreaterThan(0);
+    expect(store.daily[dayKey(now)]?.apLast).toBeGreaterThan(0);
   });
 });
 

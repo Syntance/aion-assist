@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CLASS_NAMES, type OverlaySnapshot } from '@shared/types';
 import { DetailWindow } from './components/Detail';
-import { ClassIconSetContext } from './components/ClassIcon';
 import { DeathPopup } from './components/DeathPopup';
 import { PetFinderWindow } from './components/PetFinder';
 import { UpdateBanner } from './components/UpdateBanner';
@@ -10,7 +9,7 @@ import { PetsPanel } from './components/PetsPanel';
 import { type HistoryTab, HistoryWindow, PlayersWindow } from './components/History';
 import { ViewContext } from './components/Panel';
 import { SettingsWindow } from './components/Settings';
-import { DailyPanel, MeterPanel } from './components/panels';
+import { MeterPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
 import { TargetFloater } from './components/enemy';
@@ -143,11 +142,9 @@ export function App() {
 
   return (
     <div className="relative h-full">
-      <ClassIconSetContext.Provider value={snap.settings.classIcons}>
       <ViewContext.Provider value={{ visible: snap.visible, shown: toolbarShown, opacity: snap.settings.opacity, combat }}>
       <main ref={rootRef} className="overlay-root relative h-full">
         <h1 className="sr-only">Aion Assist</h1>
-        <DailyPanel snap={snap} />
         <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={() => openHistory('boss')} historyOpen={historyOpen && historyTab === 'boss'} />
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
@@ -255,7 +252,6 @@ export function App() {
         onSettings={() => setSettingsOpen((v) => !v)}
       />
       </ViewContext.Provider>
-      </ClassIconSetContext.Provider>
     </div>
   );
 }

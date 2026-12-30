@@ -1,17 +1,11 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ClassName } from '@shared/types';
 
 const emblems = import.meta.glob<string>('../assets/classes/*.png', { eager: true, query: '?url', import: 'default' });
-const altEmblems = import.meta.glob<string>('../assets/classes-alt/*.png', { eager: true, query: '?url', import: 'default' });
-export type ClassIconSet = 'game' | 'alt';
-/** Which set of emblems the class icons use (the setting); a missing second set falls back to the first. */
-export const ClassIconSetContext = createContext<ClassIconSet>('game');
-const emblemUrl = (name: string, set: ClassIconSet): string | undefined =>
-  (set === 'alt' ? altEmblems[`../assets/classes-alt/${name}.png`] : undefined) ?? emblems[`../assets/classes/${name}.png`];
 
 /**
- * Class emblems: the game's own emblems when the artwork is present (tools/gen-class-icons.py cuts them out of a
- * screenshot of the class list; not stored in the repository), otherwise the ones drawn here (32×32, outline + soft fill) in the style of the game's class list:
+ * Class emblems: the coloured crests when the artwork is present (tools/gen-class-icons.py; not
+ * stored in the repository), otherwise the ones drawn here (32×32, outline + soft fill) in the style of the game's class list:
  * warm gold for the melee duelists, cyan for the cleric, silver for the ranged classes, violet for the guardians.
  */
 
@@ -46,10 +40,7 @@ const LABEL: Record<ClassName | 'unknown', string> = {
   unknown: 'Klasa nieznana',
 };
 
-/** The classes in the order of the game's class list, with their names (for the legend in the settings). */
-/** True when the second set of emblems is present (its artwork is not in the repository). */
-export const hasAltClassIcons = Object.keys(altEmblems).length > 0;
-
+/** The classes in the order of the game's class list, with their names (for the colours in the settings). */
 export const CLASS_LEGEND: { id: ClassName; label: string }[] = [
   { id: 'gladiator', label: LABEL.gladiator },
   { id: 'assassin', label: LABEL.assassin },
@@ -137,8 +128,7 @@ const GLYPHS: Record<ClassName | 'unknown', ReactNode> = {
 
 export function ClassIcon({ className, size = 28 }: { className: ClassName | null; size?: number }) {
   const key = className ?? 'unknown';
-  const set = useContext(ClassIconSetContext);
-  const url = emblemUrl(key, set);
+  const url = emblems[`../assets/classes/${key}.png`];
   if (url) {
     return (
       <span className="grid shrink-0 place-items-center" style={{ width: size, height: size }} title={LABEL[key]}>

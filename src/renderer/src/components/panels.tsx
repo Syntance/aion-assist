@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { OverlaySnapshot } from '@shared/types';
-import { clock, compact, grouped, percent, signed, ttkText } from '../format';
+import { clock, compact, percent, ttkText } from '../format';
 import { Panel, ViewContext } from './Panel';
 import { Renamable } from './Renamable';
 import { HealChip, PlayerRow } from './PlayerRow';
@@ -482,32 +482,3 @@ export function SideMarks({ marks, show }: { marks: SideMark[]; show: boolean })
   );
 }
 
-// --- daily --------------------------------------------------------------------------
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col rounded-[6px] bg-row px-2 py-1">
-      <dt className="text-[9px] font-semibold uppercase tracking-[0.08em] text-ink-mute">{label}</dt>
-      <dd className="num m-0 text-[14px] font-bold text-ink">{value}</dd>
-    </div>
-  );
-}
-
-export function DailyPanel({ snap }: { snap: OverlaySnapshot }) {
-  const { daily } = snap;
-  return (
-    <Panel id="daily" title="Dzisiaj" layout={snap.settings.panels.daily} editMode={snap.editMode || snap.altMode} aside={<span className="num">{daily.date}</span>}>
-      <dl className="m-0 grid grid-cols-2 gap-1 p-2">
-        <Stat label="Abyss Points" value={signed(daily.apGained)} />
-        <Stat label="Pkt rankingowe" value={signed(daily.rankPointsGained)} />
-        <Stat label="K / D / A" value={`${daily.kills} / ${daily.deaths} / ${daily.assists}`} />
-        <Stat label="Ranga Abyss" value={daily.abyssRank !== null ? `#${grouped(daily.abyssRank)}` : '—'} />
-      </dl>
-      {daily.apWeek && (
-        <p className="num m-0 px-2.5 pb-2 text-[10px] text-ink-mute">
-          Tydzień: {grouped(daily.apWeek.points)} / {grouped(daily.apWeek.limit)} AP
-        </p>
-      )}
-    </Panel>
-  );
-}

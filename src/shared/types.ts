@@ -84,7 +84,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'pvpSession', 'timers', 'flight'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'pvpSession', 'timers', 'flight'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -618,7 +618,6 @@ export const settingsSchema = z.object({
     meter: panelSchema,
     pvp: panelSchema,
     target: panelSchema,
-    daily: panelSchema,
     // added later: older settings files lack it
     pets: panelSchema.default({ x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
     // floaters (added in 0.1.87, off until switched on)
@@ -681,8 +680,6 @@ export const settingsSchema = z.object({
   maxPlayerRowsPvp: z.number().int().min(0).max(100).optional(),
   /** Custom colours of the class bars, your row and the "JA" tag. */
   colors: colorsSchema.default(DEFAULT_COLORS),
-  /** Which set of class emblems to show: the first (from the class list) or the second (coloured crests). */
-  classIcons: z.enum(['game', 'alt']).default('game'),
   deathPopup: z.boolean().default(true),
   deathPopupClose: z.enum(['respawn', 'manual']).default('respawn'),
   /** Record raw game packets to raw_tcp_ours.log (needs a restart; large file, advanced). */
@@ -751,7 +748,6 @@ export const DEFAULT_SETTINGS: Settings = {
     meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     target: { x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
-    daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
     alerts: { x: 760, y: 140, w: 320, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
@@ -792,7 +788,6 @@ export const DEFAULT_SETTINGS: Settings = {
   debugLog: false,
   maxPlayerRows: 10,
   colors: DEFAULT_COLORS,
-  classIcons: 'game',
   deathPopup: true,
   deathPopupClose: 'respawn',
   rawCapture: false,
@@ -1355,18 +1350,6 @@ export interface LobbySnapshot {
   readyCount: number;
 }
 
-export interface DailySnapshot {
-  date: string;
-  apGained: number | null;
-  apWeek: { points: number; limit: number } | null;
-  rankPointsGained: number | null;
-  rankPoints: number | null;
-  abyssRank: number | null;
-  kills: number;
-  deaths: number;
-  assists: number;
-}
-
 export interface HitRect {
   x: number;
   y: number;
@@ -1414,7 +1397,6 @@ export interface OverlaySnapshot {
   pvp: PvpSnapshot;
   lobby: LobbySnapshot | null;
   effects: EffectsSnapshot;
-  daily: DailySnapshot;
   flight: FlightView | null;
   training: { live: TrainingLive | null; last: { id: string; dps: number; seconds: number } | null };
   /** The latest beaten record since the start of the app. */

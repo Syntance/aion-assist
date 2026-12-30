@@ -52,7 +52,6 @@ import { focusWindow, getCursorState, getForegroundWindow } from './win32';
 const POLL_MS = 150;
 const SNAPSHOT_MS = 250;
 const SAVE_MS = 5_000;
-const SELF_REFRESH_MS = 10 * 60_000;
 
 /** Tried in order; Ctrl+Shift+M is often taken (Discord: toggle mute). */
 const HOTKEY_MARK_CANDIDATES = ['Control+Shift+M', 'Control+Alt+M', 'Control+Shift+F9', 'F9'];
@@ -270,11 +269,11 @@ function main(): void {
     onBattle: (battle) => history.setBattle(battle),
     requestLookup: (name, server) => {
       if (demoMode) {
-        setTimeout(() => engine.applyLookup(name, demoLookup(name), Date.now()), 600);
+        setTimeout(() => engine.applyLookup(name, demoLookup(name)), 600);
         return true;
       }
       if (!settings().armoryLookup) return false;
-      armory.lookup(name, server, settings().region, (outcome) => engine.applyLookup(name, outcome, Date.now()));
+      armory.lookup(name, server, settings().region, (outcome) => engine.applyLookup(name, outcome));
       return true;
     },
   });
@@ -538,7 +537,6 @@ function main(): void {
       pvp: engine.pvpSnapshot(now),
       lobby: engine.lobbySnapshot(),
       effects: withEffectNames(engine.effectsSnapshot(now)),
-      daily: engine.dailySnapshot(now),
       flight: engine.flightSnapshot(now),
       training: engine.trainingSnapshot(now),
       record: bossRecord,
@@ -1126,13 +1124,6 @@ function main(): void {
       markHint = registered[0]?.replaceAll('Control', 'Ctrl') ?? null;
     }
     app.on('before-quit', () => child.kill());
-
-    // keep own Abyss rank / ranking points fresh for the daily counter
-    setInterval(() => {
-      const self = engine.selfCharacter;
-      if (!self || !settings().armoryLookup) return;
-      armory.lookup(self.name, self.server, settings().region, (outcome) => engine.applyLookup(self.name, outcome, Date.now()), true);
-    }, SELF_REFRESH_MS);
   }
 
   setInterval(() => engine.pollHistory(Date.now()), 1000);
