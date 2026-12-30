@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CLASS_NAMES, type BuffView, type ClassName, type EnemySnapshot, type GameCatalog, type OverlaySnapshot, type PanelId, type StaggerView } from '@shared/types';
+import { CLASS_NAMES, type BuffView, type ClassName, type EnemySnapshot, type GameCatalog, type OverlaySnapshot, type PanelId, type PvpSessionView, type StaggerView } from '@shared/types';
 import { ClassIcon } from './ClassIcon';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './effects';
 import { AlertsFloater, BossFloater, StaggerFloater, SummaryFloater, type Alert, type FightSummary } from './floaters';
@@ -7,8 +7,11 @@ import { GameIcon } from './GameIcon';
 import { PopupsFloater } from './popups';
 import { CastLogFloater } from './castLog';
 import { CdPopupsFloater } from './cdPopups';
-import { EnemyFloater } from './enemy';
+import { TargetFloater } from './enemy';
+import { FlightFloater } from './flight';
 import { PreviewContext } from './Panel';
+import { PvpSessionFloater } from './pvpSession';
+import { TimersFloater } from './timers';
 
 /** Pickers over the game data, per-window opacity and the live preview of the on-screen windows (settings window). */
 
@@ -299,6 +302,24 @@ function sampleEnemy(left: (total: number, offset?: number) => number): EnemySna
   };
 }
 
+const sampleSession: PvpSessionView = {
+  durationMs: 492_000,
+  dealt: 214_300,
+  taken: 131_800,
+  dps: 5120,
+  kills: 6,
+  deaths: 2,
+  assists: 9,
+  streak: 3,
+  lastKiller: 'Velzyria',
+  apGained: 1840,
+  scores: [
+    { id: 1, name: 'Rhaegor', className: 'templar', isSelf: false, kills: 11, deaths: 4, assists: 7 },
+    { id: 2, name: 'Kaamq', className: 'sorcerer', isSelf: true, kills: 6, deaths: 2, assists: 9 },
+    { id: 3, name: 'Novenna', className: 'chanter', isSelf: false, kills: 3, deaths: 5, assists: 14 },
+  ],
+};
+
 /** A made-up fight for the "Walka" view: what the windows look like with things going on. */
 function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
   const now = Date.now();
@@ -321,6 +342,8 @@ function combatSample(snap: OverlaySnapshot): OverlaySnapshot {
       active: true,
       focus: { ...(snap.meter.focus ?? { id: 1, code: null, name: 'Multiverse Veltiras', partyDps: 263_400, hpCur: 8_420_000, hpMax: 22_190_000, hpPct: 0.379, ttkSec: 32 }), stagger: sampleStagger(now) },
     },
+    pvp: { ...snap.pvp, session: snap.pvp.session ?? sampleSession },
+    flight: { pct: 0.54, flying: true, mode: 'forward', leftMs: { glide: 25_300, forward: 19_000, sprint: 12_600 }, totalMs: { glide: 46_600, forward: 35_000, sprint: 23_300 } },
     effects: {
       self: snap.effects.self.length > 0 ? snap.effects.self : self,
       party:
@@ -370,7 +393,8 @@ export const PREVIEW_FOR: Partial<Record<string, PanelId[]>> = {
   buffs: ['buffs', 'debuffs', 'partyBuffs', 'cooldowns'],
   boss: ['boss', 'stagger', 'summary'],
   alerts: ['alerts'],
-  floaters: ['cdPopups', 'castLog', 'popups', 'stagger', 'enemy'],
+  timers: ['timers'],
+  floaters: ['cdPopups', 'castLog', 'popups', 'stagger', 'target', 'pvpSession', 'timers', 'flight'],
 };
 
 type Mode = 'live' | 'combat' | 'idle';
@@ -412,7 +436,10 @@ export function LivePreview({ snap, panels, summary }: { snap: OverlaySnapshot; 
     popups: <PopupsFloater snap={view} popups={[]} />,
     cdPopups: <CdPopupsFloater snap={view} popups={[]} />,
     castLog: <CastLogFloater snap={view} />,
-    enemy: <EnemyFloater snap={view} />,
+    target: <TargetFloater snap={view} />,
+    pvpSession: <PvpSessionFloater snap={view} />,
+    timers: <TimersFloater snap={view} />,
+    flight: <FlightFloater snap={view} />,
     summary: <SummaryFloater snap={view} summary={mode === 'idle' ? null : sampleSummary} />,
     alerts: <AlertsFloater snap={view} alerts={mode === 'combat' ? SAMPLE_ALERTS : []} />,
   };
@@ -489,6 +516,9 @@ const PREVIEW_LABEL: Partial<Record<PanelId, string>> = {
   popups: 'Powiadomienia o bufach',
   cdPopups: 'Powiadomienia o cooldownach',
   castLog: 'Użyte umiejętności',
-  enemy: 'Skille przeciwnika',
+  target: 'Cel',
+  pvpSession: 'Sesja PvP',
+  timers: 'Timery',
+  flight: 'Czas lotu',
   alerts: 'Alerty',
 };

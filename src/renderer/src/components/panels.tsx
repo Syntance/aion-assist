@@ -2,7 +2,7 @@ import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { KdaButtons } from './KdaButtons';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { OverlaySnapshot, PlayerCard, PvpDuel, PvpRow, RivalRecord } from '@shared/types';
+import type { OverlaySnapshot, PvpDuel, PvpRow, RivalRecord } from '@shared/types';
 import { clock, compact, grouped, percent, signed, ttkText } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { Panel, ViewContext } from './Panel';
@@ -615,112 +615,16 @@ function PvpBody({ snap, onDetail }: { snap: OverlaySnapshot; onDetail: (name: s
   );
 }
 
-// --- target -------------------------------------------------------------------------
+// --- daily --------------------------------------------------------------------------
 
-const FACTION_TEXT = { elyos: 'Elyos', asmodian: 'Asmodian' } as const;
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col rounded-[6px] bg-row px-2 py-1">
       <dt className="text-[9px] font-semibold uppercase tracking-[0.08em] text-ink-mute">{label}</dt>
       <dd className="num m-0 text-[14px] font-bold text-ink">{value}</dd>
-      {sub && <dd className="num m-0 text-[10px] text-ink-mute">{sub}</dd>}
     </div>
   );
 }
-
-const CLASS_LABEL: Record<string, string> = {
-  gladiator: 'Gladiator',
-  templar: 'Templar',
-  ranger: 'Ranger',
-  assassin: 'Assassin',
-  spiritmaster: 'Spiritmaster',
-  sorcerer: 'Sorcerer',
-  cleric: 'Cleric',
-  chanter: 'Chanter',
-  brawler: 'Brawler',
-};
-
-/** Abyss ranking of a player, from the official character page: place and ranking points, or why there is none. */
-function abyssRankTile(card: PlayerCard): { value: string; sub?: string } {
-  if (card.abyssRank !== null) {
-    return { value: `#${grouped(card.abyssRank)}`, ...(card.abyssPoints !== null ? { sub: `${grouped(card.abyssPoints)} pkt rankingowych` } : {}) };
-  }
-  if (card.lookup === 'loading') return { value: '…' };
-  if (card.lookup === 'off') return { value: '—', sub: 'profile wyłączone' };
-  if (card.lookup === 'notfound' || card.lookup === 'error') return { value: '—', sub: 'brak profilu' };
-  return { value: 'poza rankingiem', sub: 'oficjalna strona nie podaje miejsca' };
-}
-
-function lookupNote(card: PlayerCard): string | null {
-  switch (card.lookup) {
-    case 'loading':
-      return 'Pobieram profil z oficjalnej strony…';
-    case 'notfound':
-      return 'Nie znaleziono profilu postaci.';
-    case 'error':
-      return 'Nie udało się pobrać profilu.';
-    case 'off':
-      return 'Pobieranie profili jest wyłączone.';
-    default:
-      return null;
-  }
-}
-
-export function TargetPanel({ snap }: { snap: OverlaySnapshot }) {
-  const { target } = snap;
-  return (
-    <Panel id="target" title="Cel" layout={snap.settings.panels.target} editMode={snap.editMode || snap.altMode} aside={target && <span>{target.source === 'attacked' ? 'atakujesz' : 'atakuje cię'}</span>}>
-      {!target ? (
-        <Empty>Pojawi się gracz, z którym wymienisz obrażenia.</Empty>
-      ) : (
-        <div className="flex flex-col gap-1.5 p-2">
-          <div className="flex items-center gap-2">
-            <ClassIcon className={target.card.className} />
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate text-[14px] font-bold">{target.card.name}</span>
-              <span className="truncate text-[10px] text-ink-mute">
-                {[
-                  target.card.className && CLASS_LABEL[target.card.className],
-                  target.card.faction && FACTION_TEXT[target.card.faction],
-                  target.card.level && `poz. ${target.card.level}`,
-                  target.card.legion,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || '—'}
-              </span>
-            </div>
-            <span className="ml-auto flex flex-col items-end gap-1">
-              <GearLine card={target.card} />
-              <KdaButtons name={target.card.name} />
-            </span>
-          </div>
-          <dl className="m-0 grid grid-cols-3 gap-1">
-            <Stat label={target.card.gearScore !== null ? 'Gear score' : 'Item level'} value={grouped(target.card.gearScore ?? target.card.itemLevel)} />
-            <Stat label="Combat power" value={compact(target.card.combatPower)} />
-            <Stat label="Ranga Abyss" {...abyssRankTile(target.card)} />
-          </dl>
-          {target.record && (
-            <dl className="num m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[11px] text-ink-dim">
-              <dt>Bilans (W–P)</dt>
-              <dd className="m-0 text-right font-semibold">
-                <span className="text-good">{target.record.wins}</span>–<span className="text-bad">{target.record.losses}</span>
-                <span className="font-normal text-ink-mute"> · {target.record.encounters} spotk.</span>
-              </dd>
-              <dt>Zadane / otrzymane</dt>
-              <dd className="m-0 text-right">
-                {compact(target.record.dealt)} / {compact(target.record.taken)}
-              </dd>
-            </dl>
-          )}
-          {lookupNote(target.card) && <p className="m-0 text-[10px] text-ink-mute">{lookupNote(target.card)}</p>}
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-// --- daily --------------------------------------------------------------------------
 
 export function DailyPanel({ snap }: { snap: OverlaySnapshot }) {
   const { daily } = snap;

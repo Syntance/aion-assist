@@ -1,4 +1,4 @@
-import type { GameEvent, RosterMember } from './events';
+import type { GameEvent, PlayerPower, PlayerState, RosterMember } from './events';
 import { PET_ROWS } from '../pets/petData';
 import type { OpcodeTable } from './opcodes';
 import { DecodeError, Reader, decodeName, peekU16, peekU32 } from './reader';
@@ -81,7 +81,7 @@ function decodeDamage(p: Uint8Array): GameEvent | null {
  * <V> <u8> [<V> if flags & 2] <cooldown ms V> [<charges left u8> if flags & 4] [<ms to the next charge V> if flags & 8]
  * [<u8> if flags & 0x10] [<count V>, then <V> <12 bytes> each, if flags & 0x20]`. The cooldown is the game's own for that press,
  * reduction included (checked to the millisecond against the charge packets, debug captures 2026-12-21); a skill with
- * charges (flags & 8) gives the time to its next charge instead. Field order as the NotMeter reader has it (2026-12-22).
+ * charges (flags & 8) gives the time to its next charge instead. Field order checked (2026-12-22).
  */
 function decodeCast(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
@@ -213,6 +213,7 @@ function decodeSelfInfo(p: Uint8Array): GameEvent | null {
   const level = r.u32();
   const valid = isServerId(server) && classCode >= 1 && classCode <= 63 && level >= 1 && level <= 99;
   const gs = r.remaining >= 4 ? r.u32() : 0;
+  const record = readSelfRecord(p);
   return {
     t: 'self',
     id,
@@ -221,6 +222,8 @@ function decodeSelfInfo(p: Uint8Array): GameEvent | null {
     classCode: valid ? classCode : null,
     level: valid ? level : null,
     ...(valid && plausible(gs, 100, 100_000) ? { gearScore: gs } : {}),
+    ...(record ? { flight: record.flight } : {}),
+    ...(record && record.charId !== null ? { charId: record.charId } : {}),
   };
 }
 
@@ -245,7 +248,20 @@ function findLegionRun(p: Uint8Array, from: number): { server: number; legion: s
 function decodePlayerInfo(p: Uint8Array): GameEvent | null {
   const r = new Reader(p, 2);
   const { id, name } = readIdentityHead(r);
-  if (id < MIN_ENTITY_ID || name === null) return null;
+  if (id < MIN_ENTITY_ID) return null;
+  const record = readPlayerRecord(p);
+  if (name === null) {
+    // the game hides names in PvP areas: only a record whose whole layout reads right counts
+    if (!record || record.named || record.classCode < 1 || record.classCode > 63) return null;
+    return {
+      t: 'stranger',
+      id,
+      classCode: record.classCode,
+      state: record.state,
+      ...(record.charId !== null ? { charId: record.charId } : {}),
+      ...(record.power ? { power: record.power } : {}),
+    };
+  }
   let classCode: number | null = null;
   if (r.remaining >= 4) {
     const code = r.u32();
@@ -291,7 +307,6 @@ function decodePlayerInfo(p: Uint8Array): GameEvent | null {
     }
   }
   const run = findLegionRun(p, classEnd);
-  const state = readPlayerState(p);
   return {
     t: 'player',
     id,
@@ -300,18 +315,151 @@ function decodePlayerInfo(p: Uint8Array): GameEvent | null {
     server: server ?? run?.server ?? null,
     legion: run?.legion ?? null,
     ...(gearScore !== null ? { gearScore } : {}),
-    ...(state !== null ? { state } : {}),
+    ...(record ? { state: record.state } : {}),
+    ...(record && record.charId !== null ? { charId: record.charId } : {}),
+    ...(record?.power ? { power: record.power } : {}),
   };
 }
 
-type PlayerState = NonNullable<Extract<GameEvent, { t: 'player' }>['state']>;
+/** Skips the fields whose bit is set. */
+function skipOptional(r: Reader, mask: number, sizes: readonly [bit: number, bytes: number][]): void {
+  for (const [bit, bytes] of sizes) if ((mask & bit) !== 0) r.skip(bytes);
+}
+
+/** The block both player records share: position, target, HP and the gauges, with the fields its mask names. */
+function readStateBlock(r: Reader): { hp: number; maxHp: number; fp: number; maxFp: number } {
+  const mask = r.u16();
+  r.skip(18); // position and facing
+  skipOptional(r, mask, [[0x01, 12], [0x02, 4], [0x04, 2], [0x08, 12], [0x10, 12], [0x20, 4]]);
+  r.u8();
+  const hp = r.varint();
+  const maxHp = r.varint();
+  r.skip(44); // the other gauges
+  const fp = r.u32();
+  const maxFp = r.u32();
+  skipOptional(r, mask, [[0x40, 1], [0x80, 4], [0x100, 1], [0x200, 1]]);
+  if ((mask & 0x400) !== 0) r.varint();
+  skipOptional(r, mask, [[0x800, 4], [0x1000, 4], [0x2000, 1], [0x4000, 4], [0x8000, 4]]);
+  if (hp < 0 || maxHp <= 0 || hp > maxHp * 2) throw new DecodeError('bad HP');
+  return { hp, maxHp, fp, maxFp };
+}
 
 /**
- * HP and the running effects inside a player record, by its layout: head, a state block whose optional fields are named by
- * its mask, server, legion, then `<count V>` effects. All 127 records of the debug captures read to a plausible end
- * (every timed effect ended within its own duration). Anything unexpected gives null: the rest of the record still counts.
+ * The character id behind the worn items. An item carries four yes/no values about its look since the December client and
+ * three before it; a wrong guess never lands on a valid home server, so both are tried.
  */
-function readPlayerState(p: Uint8Array): PlayerState | null {
+function characterBehindItems(r: Reader, rest: (r: Reader) => void): { charId: number; after: Reader } | null {
+  for (const looks of [4, 3]) {
+    const at = r.fork();
+    try {
+      skipEquipment(at, looks);
+      rest(at);
+      const key = readCharacterKey(at);
+      if (key !== null) return { charId: key, after: at };
+    } catch (err) {
+      if (!(err instanceof DecodeError)) throw err;
+    }
+  }
+  return null;
+}
+
+function skipGuild(r: Reader): void {
+  r.skip(8);
+  r.skip(r.varint());
+  r.skip(17);
+  r.skip(r.varint());
+}
+
+function readEffects(r: Reader): PlayerState['effects'] {
+  const count = r.varint();
+  if (count < 0 || count > 200) throw new DecodeError('bad effect count');
+  const effects: PlayerState['effects'] = [];
+  for (let i = 0; i < count; i++) {
+    const e = readEffect(r);
+    if (e.id <= 0 || e.durationMs < -1) throw new DecodeError('bad effect');
+    if (e.removing || e.durationMs > MAX_EFFECT_MS) continue;
+    effects.push({ slot: e.slot, id: e.id, durationMs: e.durationMs < 0 ? null : e.durationMs, caster: e.caster, expiresAt: e.expiresAt || null });
+  }
+  return effects;
+}
+
+/** Worn items: nothing in them is used, but what follows can only be found by walking over them. */
+function skipEquipment(r: Reader, looks: number): void {
+  const count = r.varint();
+  if (count > 60) throw new DecodeError('bad item count');
+  for (let i = 0; i < count; i++) {
+    r.skip(14);
+    r.bool();
+    r.skip(4);
+    const dyes = r.varint();
+    if (dyes > 20) throw new DecodeError('bad dye count');
+    for (let k = 0; k < dyes; k++) {
+      r.skip(4);
+      r.bool();
+      r.skip(11);
+      r.bool();
+      r.skip(9);
+      r.bool();
+      r.skip(4);
+    }
+    const stones = r.varint();
+    if (stones > 20) throw new DecodeError('bad stone count');
+    r.skip(stones * 4);
+    for (let k = 0; k < looks; k++) r.bool();
+    r.varint();
+  }
+}
+
+/** One number for a character: the id is only unique together with its home server. */
+export const characterKey = (server: number, id: number): number => server * 0x100_0000_0000 + id;
+
+/** `<id u48> <home server u16>`: the character's permanent id; null when it is not one. */
+function readCharacterKey(r: Reader): number | null {
+  const low = r.u32();
+  const high = r.u16();
+  const server = r.u16();
+  return isServerId(server) && high < 0x100 && low > 0 ? characterKey(server, high * 0x1_0000_0000 + low) : null;
+}
+
+/** What follows the character id: changed statistics, level, gear score, then looks, and the combat power near the end. */
+function readPower(r: Reader, flags: number): PlayerPower | null {
+  try {
+    r.skip(r.varint() * 6);
+    const level = r.u32();
+    r.skip(4);
+    const gearScore = r.u32();
+    skipOptional(r, flags, [[0x8000, 4], [0x1_0000, 4], [0x2_0000, 4]]);
+    r.skip(r.varint());
+    skipOptional(r, flags, [[0x4_0000, 1], [0x8_0000, 4]]);
+    if ((flags & 0x10_0000) !== 0) {
+      const has = r.u8();
+      r.skip(7);
+      r.bool();
+      r.skip(4);
+      skipOptional(r, has, [[0x01, 8], [0x02, 4], [0x04, 8], [0x08, 4]]);
+    }
+    skipOptional(r, flags, [[0x20_0000, 4], [0x40_0000, 4], [0x80_0000, 4], [0x100_0000, 4]]);
+    if ((flags & 0x200_0000) !== 0) r.bool();
+    skipOptional(r, flags, [[0x400_0000, 4]]);
+    const combatPower = r.u64();
+    // two short fields end the record: anything else means the layout moved
+    if (r.remaining > 2 || level < 1 || level > 99 || gearScore > 20_000 || combatPower > 100_000_000) return null;
+    return { level, gearScore, combatPower };
+  } catch (err) {
+    if (err instanceof DecodeError) return null;
+    throw err;
+  }
+}
+
+/**
+ * HP, the running effects and the character id inside a player record, by its layout: head, a state block whose optional
+ * fields are named by its mask, server, legion, then `<count V>` effects, worn items, movement. All 127 records of the
+ * debug captures read to a plausible end (every timed effect ended within its own duration). Anything unexpected gives
+ * null: the rest of the record still counts.
+ */
+function readPlayerRecord(
+  p: Uint8Array,
+): { named: boolean; classCode: number; state: PlayerState; charId: number | null; power: PlayerPower | null } | null {
   try {
     const r = new Reader(p, 2);
     r.varint();
@@ -319,47 +467,134 @@ function readPlayerState(p: Uint8Array): PlayerState | null {
     const head = r.u8();
     if ((flags & 0xf8000000) !== 0 || (head & 0xe0) !== 0) return null;
     if ((head & 0x01) !== 0) r.skip(r.u8());
-    r.u32(); // class
-    if ((head & 0x02) !== 0) r.u8();
-    if ((head & 0x04) !== 0) r.u8();
-    if ((head & 0x08) !== 0) r.skip(5);
-    if ((head & 0x10) !== 0) r.u8();
-
-    const mask = r.u16();
-    r.skip(18); // position and facing
-    const optional = (sizes: [bit: number, bytes: number][]): void => {
-      for (const [bit, bytes] of sizes) if ((mask & bit) !== 0) r.skip(bytes);
-    };
-    optional([[0x01, 12], [0x02, 4], [0x04, 2], [0x08, 12], [0x10, 12], [0x20, 4]]);
-    r.u8();
-    const hp = r.varint();
-    const maxHp = r.varint();
-    r.skip(52); // the other gauges
-    optional([[0x40, 1], [0x80, 4], [0x100, 1], [0x200, 1]]);
-    if ((mask & 0x400) !== 0) r.varint();
-    optional([[0x800, 4], [0x1000, 4], [0x2000, 1], [0x4000, 4], [0x8000, 4]]);
-
+    const classCode = r.u32();
+    // race, gender, the stand-in for a hidden name, race override
+    skipOptional(r, head, [[0x02, 1], [0x04, 1], [0x08, 5], [0x10, 1]]);
+    const { hp, maxHp } = readStateBlock(r);
     if ((flags & 0x01) !== 0) r.u16(); // server
-    if ((flags & 0x02) !== 0) {
-      r.skip(8);
-      r.skip(r.varint()); // legion
-      r.skip(17);
-      r.skip(r.varint());
-    }
-    const count = r.varint();
-    if (hp < 0 || maxHp <= 0 || hp > maxHp * 2 || count < 0 || count > 200) return null;
-    const effects: PlayerState['effects'] = [];
-    for (let i = 0; i < count; i++) {
-      const e = readEffect(r);
-      if (e.id <= 0 || e.durationMs < -1) return null;
-      if (e.removing || e.durationMs > MAX_EFFECT_MS) continue;
-      effects.push({ slot: e.slot, id: e.id, durationMs: e.durationMs < 0 ? null : e.durationMs, caster: e.caster, expiresAt: e.expiresAt || null });
-    }
-    return { hp, maxHp, effects };
+    if ((flags & 0x02) !== 0) skipGuild(r);
+    const state: PlayerState = { hp, maxHp, effects: readEffects(r) };
+    const found = characterBehindItems(r, (at) => {
+      skipOptional(at, flags, [[0x04, 1], [0x08, 1]]);
+      if ((flags & 0x10) !== 0) at.bool();
+      if ((flags & 0x20) !== 0) at.bool();
+      skipOptional(at, flags, [[0x40, 1], [0x80, 12], [0x100, 8], [0x200, 2], [0x400, 2], [0x800, 8]]);
+      if ((flags & 0x1000) !== 0) at.bool();
+      skipOptional(at, flags, [[0x2000, 1]]);
+      if ((flags & 0x4000) !== 0) at.bool();
+    });
+    return { named: (head & 0x01) !== 0, classCode, state, charId: found?.charId ?? null, power: found ? readPower(found.after, flags) : null };
   } catch (err) {
     if (err instanceof DecodeError) return null;
     throw err;
   }
+}
+
+const STAT_MAX_FP = 298;
+const STAT_FLY_COST = 247;
+
+/** `<count V> N x (type u16, value i32)`: only what the flight gauge needs. */
+function readFlightStats(r: Reader): { maxFp: number | null; cost: number | null } {
+  const count = r.varint();
+  if (count < 0 || count > 400) throw new DecodeError('bad stat count');
+  let maxFp: number | null = null;
+  let cost: number | null = null;
+  for (let i = 0; i < count; i++) {
+    const type = r.u16();
+    const value = r.u32() | 0;
+    if (type === STAT_MAX_FP && value > 0) maxFp = value;
+    else if (type === STAT_FLY_COST) cost = Math.min(0.9, Math.max(0, value / 10_000));
+  }
+  return { maxFp, cost };
+}
+
+/** The wings' gauge and the character id inside your own record; null when its layout is not the known one. */
+function readSelfRecord(p: Uint8Array): { flight: { fp: number; maxFp: number; costCut: number }; charId: number | null } | null {
+  try {
+    const r = new Reader(p, 2);
+    r.varint();
+    const flags = r.u32();
+    const head = r.u8();
+    if ((head & 0xc0) !== 0) return null;
+    if ((head & 0x01) !== 0) r.skip(r.u8());
+    r.skip(6); // server, class
+    skipOptional(r, head, [[0x02, 1]]);
+    r.skip(36); // levels, gear score, experience
+    skipOptional(r, head, [[0x04, 1]]);
+    r.skip(r.varint() * 14); // gathering
+    r.skip(r.varint() * 13); // crafting
+    r.skip(17);
+    skipOptional(r, head, [[0x08, 1]]);
+    if ((head & 0x10) !== 0) r.skip(r.varint() * 3);
+    if ((head & 0x20) !== 0) r.skip(r.varint() * 3);
+    const { fp, maxFp } = readStateBlock(r);
+    if ((flags & 0x01) !== 0) skipGuild(r);
+    const stats = readFlightStats(r);
+    const flight = { fp, maxFp: stats.maxFp ?? maxFp, costCut: stats.cost ?? 0 };
+    let charId: number | null = null;
+    try {
+      readEffects(r);
+      const found = characterBehindItems(r, (at) => {
+        skipOptional(at, flags, [[0x02, 1]]);
+        at.skip(12);
+        skipOptional(at, flags, [[0x04, 4], [0x08, 4], [0x10, 12], [0x20, 2]]);
+      });
+      charId = found?.charId ?? null;
+    } catch (err) {
+      if (!(err instanceof DecodeError)) throw err;
+    }
+    return { flight, charId };
+  } catch (err) {
+    if (err instanceof DecodeError) return null;
+    throw err;
+  }
+}
+
+function decodeStatsUpdate(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const id = r.varint();
+  const { maxFp, cost } = readFlightStats(r);
+  if (id < MIN_ENTITY_ID || r.remaining !== 8 || (maxFp === null && cost === null)) return null;
+  return { t: 'flight', id, fp: null, maxFp, ...(cost !== null ? { costCut: cost } : {}) };
+}
+
+/** Epoch ms between 2020 and 2100, or null. */
+const epochMs = (v: number): number | null => (v > 1_577_836_800_000 && v < 4_102_444_800_000 ? v : null);
+
+/** `<result u16> <map u32> <count V>` field bosses: `<flags u8> <boss V> [<position> if flags & 1] <spawned> <respawn u64>`. */
+function decodeWorldMap(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  if (r.u16() !== 0) return null;
+  const mapId = r.u32();
+  const count = r.varint();
+  if (mapId <= 0 || count < 1 || count > 300) return null;
+  const bosses: { id: number; alive: boolean; at: number | null }[] = [];
+  for (let i = 0; i < count; i++) {
+    const flags = r.u8();
+    if ((flags & 0xfe) !== 0) return null;
+    const id = r.varint();
+    if ((flags & 0x01) !== 0) r.skip(12);
+    const alive = r.bool();
+    bosses.push({ id, alive, at: epochMs(r.u64()) });
+  }
+  return { t: 'fieldBosses', mapId, bosses };
+}
+
+function decodeArenaScore(p: Uint8Array): GameEvent | null {
+  const r = new Reader(p, 2);
+  const count = r.varint();
+  if (count < 1 || count > 200) return null;
+  const scores: { charId: number; kills: number; deaths: number; assists: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const charId = readCharacterKey(r);
+    r.bool();
+    r.bool();
+    const score = { kills: r.u8(), deaths: r.u8(), assists: r.u8() };
+    r.u8();
+    if (charId === null) return null;
+    scores.push({ charId, ...score });
+  }
+  return r.remaining === 0 ? { t: 'arenaScore', scores } : null;
 }
 
 /** `<flags u8> <result u16> <target V> [<part u32> if flags & 1]`. A refused selection (result not 0) changes nothing. */
@@ -536,23 +771,34 @@ function decodeKill(p: Uint8Array): GameEvent | null {
 }
 
 /** Entity HP record (live 2026-11-12): kind 0 = current HP, kind 7 = max HP. */
-function decodeHp(p: Uint8Array): GameEvent | null {
+function decodeHp(p: Uint8Array): GameEvent[] | null {
   const r = new Reader(p, 2);
   const id = r.varint();
   if (id < MIN_ENTITY_ID) return null;
-  const fmt = r.u8();
-  if (fmt !== 0x01 && fmt !== 0x02) return null;
-  const count = r.u8();
-  if (count < 1 || count > 16) return null;
+  // bit 0: a list of u32 values, bit 1: a list of u64 values (both at once when HP moves together with another gauge)
+  const lists = r.u8();
+  if (lists < 0x01 || lists > 0x03) return null;
   let cur: number | null = null;
   let max: number | null = null;
-  for (let i = 0; i < count; i++) {
-    const kind = r.u8();
-    const value = fmt === 0x02 ? r.u64() : r.u32();
-    if (kind === 0) cur = value;
-    else if (kind === 7) max = value;
+  let fp: number | null = null;
+  let maxFp: number | null = null;
+  for (const wide of [false, true]) {
+    if ((lists & (wide ? 0x02 : 0x01)) === 0) continue;
+    const count = r.u8();
+    if (count < 1 || count > 16) return null;
+    for (let i = 0; i < count; i++) {
+      const kind = r.u8();
+      const value = wide ? r.u64() : r.u32();
+      if (kind === 0) cur = value;
+      else if (kind === 7) max = value;
+      else if (kind === 6) fp = value;
+      else if (kind === 13) maxFp = value;
+    }
   }
-  return cur === null && max === null ? null : { t: 'hp', id, cur, max };
+  const out: GameEvent[] = [];
+  if (cur !== null || max !== null) out.push({ t: 'hp', id, cur, max });
+  if (fp !== null || maxFp !== null) out.push({ t: 'flight', id, fp, maxFp });
+  return out.length > 0 ? out : null;
 }
 
 /** Stagger gauge per the open-source meters' documentation; not verified on a live boss yet. */
@@ -893,6 +1139,9 @@ export class PacketDecoder {
     this.table.set(opcodes.skillCharges, decodeSkillCharges);
     this.table.set(opcodes.targetSelect, decodeTargetSelect);
     this.table.set(opcodes.targetReset, decodeTargetReset);
+    this.table.set(opcodes.statsUpdate, decodeStatsUpdate);
+    this.table.set(opcodes.worldMap, decodeWorldMap);
+    this.table.set(opcodes.arenaScore, decodeArenaScore);
     this.table.set(opcodes.partyLeftWorld, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.partyLeftInstance, () => ({ t: 'partyLeft' }));
     this.table.set(opcodes.abyssPoints, decodeAbyssPoints);

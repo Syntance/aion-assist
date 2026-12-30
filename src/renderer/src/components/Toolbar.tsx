@@ -23,7 +23,9 @@ const PANEL_META: Record<PanelId, { label: string; icon: string }> = {
   classOverlay: { label: 'Nakładka klasy', icon: 'M8 1.500l5.500 3v7L8 14.500 2.500 11.500v-7ZM8 5v6' },
   castLog: { label: 'Użyte umiejętności', icon: 'M3 3.500h4v4H3ZM9 3.500h4v4H9ZM3 9.500h4v4H3ZM9.500 10.500l1.500 1.500 2-2.500' },
   cdPopups: { label: 'Powiadomienia o cooldownach', icon: 'M8 2.500a5.500 5.500 0 1 0 .01 0M5.800 8.200l1.600 1.600 3-3.200' },
-  enemy: { label: 'Skille przeciwnika', icon: 'M8 2.500a3 3 0 1 0 .01 0M2.500 13.500c.6-3 2.700-4.500 5.500-4.500s4.900 1.500 5.500 4.500M11.500 2.500l2.500 2.500M14 2.500l-2.500 2.500' },
+  pvpSession: { label: 'Sesja PvP', icon: 'M8 2.500a3 3 0 1 0 .01 0M2.500 13.500c.6-3 2.700-4.500 5.500-4.500s4.900 1.500 5.500 4.500M11.500 2.500l2.500 2.500M14 2.500l-2.500 2.500' },
+  timers: { label: 'Timery wydarzeń i bossów', icon: 'M8 4a5 5 0 1 0 .01 0M8 6.500V9l1.800 1.200M6.500 1.500h3M3 3.500l1.500 1.200M13 3.500l-1.500 1.200' },
+  flight: { label: 'Czas lotu', icon: 'M2 5h7.500a1.800 1.800 0 1 0-1.800-1.800M2 8h10.500a1.800 1.800 0 1 1-1.800 1.800M2 11h5a1.600 1.600 0 1 1-1.600 1.600' },
   popups: { label: 'Powiadomienia o bufach', icon: 'M2.500 4h11v6h-6L4.500 12.500V10h-2ZM5 7h6' },
   summary: { label: 'Podsumowanie', icon: 'M3 2.500h10v11H3ZM5.500 5.500h5M5.500 8h5M5.500 10.500h3' },
 };
@@ -91,7 +93,7 @@ function ToolButton({ label, tip, active, lit, onClick, children, expanded }: {
 }
 
 /** Every floater sits under one button: a menu with their full names and switches. */
-const EFFECT_PANELS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay', 'enemy'] as const satisfies readonly PanelId[];
+const EFFECT_PANELS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay', 'pvpSession', 'timers', 'flight'] as const satisfies readonly PanelId[];
 const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
   boss: 'HP bossa',
   stagger: 'Stagger bossa',
@@ -105,7 +107,9 @@ const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
   castLog: 'Użyte umiejętności',
   popups: 'Powiadomienia o bufach',
   classOverlay: 'Nakładka klasy',
-  enemy: 'Skille przeciwnika',
+  pvpSession: 'Sesja PvP',
+  timers: 'Timery wydarzeń i bossów',
+  flight: 'Czas lotu',
 };
 const ICON_BURGER = 'M2.5 4h11M2.5 8h11M2.5 12h11';
 

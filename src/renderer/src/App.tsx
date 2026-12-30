@@ -7,13 +7,16 @@ import { PetFinderWindow } from './components/PetFinder';
 import { UpdateBanner } from './components/UpdateBanner';
 import { PetMapWindow } from './components/PetMap';
 import { PetsPanel } from './components/PetsPanel';
-import { HistoryWindow, PlayersWindow } from './components/History';
+import { type HistoryTab, HistoryWindow, PlayersWindow } from './components/History';
 import { ViewContext } from './components/Panel';
 import { SettingsWindow } from './components/Settings';
-import { DailyPanel, MeterPanel, TargetPanel } from './components/panels';
+import { DailyPanel, MeterPanel } from './components/panels';
 import { BuffsFloater, CooldownsFloater, DebuffsFloater, PartyBuffsFloater } from './components/effects';
 import { PopupsFloater, usePopups } from './components/popups';
-import { EnemyFloater } from './components/enemy';
+import { TargetFloater } from './components/enemy';
+import { FlightFloater } from './components/flight';
+import { PvpSessionFloater, useStreakSound } from './components/pvpSession';
+import { TimersFloater, useTimerNotices } from './components/timers';
 import { CastLogFloater } from './components/castLog';
 import { CdPopupsFloater, useCdPopups } from './components/cdPopups';
 import { ClassOverlayFloater } from './components/classOverlay';
@@ -51,7 +54,7 @@ export function App() {
   const [snap, setSnap] = useState<OverlaySnapshot | null>(null);
   const [detail, setDetail] = useState<{ name: string; source: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyTab, setHistoryTab] = useState<'boss' | 'pvp'>('boss');
+  const [historyTab, setHistoryTab] = useState<HistoryTab>('boss');
   /** The History button of the DPS window: opens the tab of the mode you are in (PvP while a player fight is on, otherwise bosses). */
   const openHistory = (tab: 'boss' | 'pvp') => {
     if (historyOpen && historyTab === tab) {
@@ -64,7 +67,9 @@ export function App() {
   const [petsOpen, setPetsOpen] = useState(false);
   const [mapPet, setMapPet] = useState<{ id: number; name: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const alerts = useAlerts(snap);
+  const timerNotices = useTimerNotices(snap);
+  const alerts = useAlerts(snap, timerNotices);
+  useStreakSound(snap);
   const summary = useFightSummary(snap);
   const popups = usePopups(snap);
   const cdPopups = useCdPopups(snap);
@@ -144,7 +149,6 @@ export function App() {
         <h1 className="sr-only">Aion Assist</h1>
         <DailyPanel snap={snap} />
         <MeterPanel snap={snap} onDetail={(name, source) => setDetail({ name, source })} onHistory={openHistory} historyOpen={historyOpen} />
-        <TargetPanel snap={snap} />
         <BossFloater snap={snap} />
         <StaggerFloater snap={snap} />
         <PopupsFloater snap={snap} popups={popups} />
@@ -157,7 +161,10 @@ export function App() {
         <PartyBuffsFloater snap={snap} />
         <DebuffsFloater snap={snap} />
         <CooldownsFloater snap={snap} />
-        <EnemyFloater snap={snap} />
+        <TargetFloater snap={snap} />
+        <PvpSessionFloater snap={snap} />
+        <TimersFloater snap={snap} />
+        <FlightFloater snap={snap} />
         <PetsPanel
           snap={snap}
           onFinder={() => setPetsOpen(true)}

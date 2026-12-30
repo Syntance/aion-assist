@@ -13,6 +13,20 @@ export interface RosterMember {
   slot: number;
 }
 
+/** HP and running effects of a player at the moment they came into view. */
+export interface PlayerState {
+  hp: number;
+  maxHp: number;
+  effects: { slot: number; id: number; durationMs: number | null; caster: number; expiresAt: number | null }[];
+}
+
+/** Level, gear score and combat power as the game itself sends them with a player. */
+export interface PlayerPower {
+  level: number;
+  gearScore: number;
+  combatPower: number;
+}
+
 export type GameEvent =
   | { t: 'heartbeat'; clock: number }
   /** ms: the real delay (net + late); net: TCP round trip to the server; late: how late the server's stream runs (smoothed); peak: worst single heartbeat of the last 10 s. Null: unknown. */
@@ -39,6 +53,8 @@ export type GameEvent =
       classCode: number | null;
       level: number | null;
       gearScore?: number;
+      charId?: number;
+      flight?: { fp: number; maxFp: number; costCut: number };
     }
   | {
       t: 'player';
@@ -50,8 +66,18 @@ export type GameEvent =
       /** Present only when the record carried two identical, plausible gear-score fields. */
       gearScore?: number;
       /** HP and the effects the player already had when they came into view, when the record's layout is the known one. */
-      state?: { hp: number; maxHp: number; effects: { slot: number; id: number; durationMs: number | null; caster: number; expiresAt: number | null }[] };
+      state?: PlayerState;
+      /** The character's permanent id joined with its home server (`characterKey`); battlefield scores name players by it. */
+      charId?: number;
+      power?: PlayerPower;
     }
+  /** A player whose name the game hides (anonymous in PvP areas). */
+  | { t: 'stranger'; id: number; classCode: number; state?: PlayerState; charId?: number; power?: PlayerPower }
+  /** Wings' gauge in the game's raw units; null = not in this packet. costCut: the share of the flight cost taken off (0..1). */
+  | { t: 'flight'; id: number; fp: number | null; maxFp: number | null; costCut?: number }
+  /** The field bosses of one map, read when you open the world map. at: respawn on the server clock (epoch ms), null = not given. */
+  | { t: 'fieldBosses'; mapId: number; bosses: { id: number; alive: boolean; at: number | null }[] }
+  | { t: 'arenaScore'; scores: { charId: number; kills: number; deaths: number; assists: number }[] }
   | { t: 'death'; id: number; flag: number }
   | { t: 'zone' }
   | { t: 'party'; members: RosterMember[]; title: string | null; leaderId: number | null; dungeonId?: number | null }

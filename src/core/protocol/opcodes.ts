@@ -39,6 +39,9 @@ export const OPCODE_NAMES = [
   'skillCharges',
   'targetSelect',
   'targetReset',
+  'statsUpdate',
+  'worldMap',
+  'arenaScore',
 ] as const;
 
 export type OpcodeName = (typeof OPCODE_NAMES)[number];
@@ -67,6 +70,12 @@ export const DEFAULT_OPCODES: OpcodeTable = {
   targetSelect: 0x3438,
   /** Your target was dropped by the game: `<flags u8> <target V>`, the one dropped (0 = any). */
   targetReset: 0x3638,
+  /** Changed statistics of an entity: `<entity V> <count V> N x (type u16, value i32) <max HP u64>`; 298 = the wings' gauge, 247 = flight cost cut. */
+  statsUpdate: 0x4a36,
+  /** Sent when you open the world map: `<result u16> <map u32> <count V>` field bosses with their respawn times, then what else is on it (debug capture 2026-11-12: 24 bosses). */
+  worldMap: 0x0191,
+  /** Battlefield score: `<count V> N x (character u64, 2 bools, kills u8, deaths u8, assists u8, u8)`; not seen in a capture of ours yet. */
+  arenaScore: 0x26e3,
   /** The party finder list: every listed party, each laid out like a roster (yours included, before the roster itself comes). */
   partyList: 0x0197,
   partyLeftWorld: 0x1392,

@@ -1,9 +1,13 @@
 import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
-import type { GameEvent } from '../protocol/events';
+import type { GameEvent, PlayerPower, PlayerState } from '../protocol/events';
 import { baseSkill, buffSkill, EffectTracker, isPressRecord } from './effects';
+import { FlightGauge } from './flight';
 import { FoeSkills } from './foeSkills';
+import { characterKey } from '../protocol/decoders';
+import { PvpSession } from './pvpSession';
+import { TrainingRuns } from './training';
 import {
   classFromCode,
   classFromSkill,
@@ -15,6 +19,8 @@ import {
   type EffectsSnapshot,
   type EnemySnapshot,
   type EncounterRecord,
+  type TrainingLive,
+  type TrainingRun,
   type EncounterRow,
   type PlayerDetail,
   type Faction,
@@ -31,7 +37,7 @@ import {
   type PvpDuel,
   type PvpSnapshot,
   type RivalRecord,
-  type TargetSnapshot,
+  type FlightView,
 } from '../../shared/types';
 
 /** Turns decoded game events into meter / PvP / target / daily state. Pure: no I/O. */
@@ -53,6 +59,14 @@ const FOCUS_MS = 12_000;
 /** How long the opponent window keeps a player after the last hit between you, with nobody selected. */
 const OPPONENT_HOLD_MS = 15_000;
 const HP_KEEP = 400;
+
+/**
+ * Players whose names the game hides in PvP areas get a stand-in with their entity number. A real name has no space, so
+ * the two never mix; nothing about them is looked up or remembered between fights.
+ */
+const HIDDEN_NAME = 'Anonim ';
+const hiddenName = (id: number): string => `${HIDDEN_NAME}${id}`;
+const isHiddenName = (name: string): boolean => name.startsWith(HIDDEN_NAME);
 
 export interface DailyRecord {
   apStart: number | null;
@@ -79,6 +93,12 @@ export interface EngineStore {
   cooldowns?: Record<string, number>;
   /** 4 = the game's own timers; older values were guessed from presses and are dropped once. */
   cooldownsVersion?: number;
+  /** Field bosses per server as the world map last showed them: boss id -> state, times on this computer's clock. */
+  fieldBosses?: Record<string, Record<string, { alive: boolean; at: number | null; readAt: number }>>;
+  /** Runs on the training dummy, oldest first. */
+  training?: TrainingRun[];
+  /** Your best DPS per way of timing it and boss (`own:2300001`). */
+  bests?: Record<string, number>;
   /** The character played last: lets Odyle and max HP come back at startup, before the game names the character again. */
   lastSelf?: string;
 }
@@ -121,6 +141,9 @@ export interface EngineOptions {
   knownDungeon?: (mapId: number) => boolean | null;
   /** Whether a catalog says an NPC code is a boss (true), not one (false) or is unknown (null); beats the HP guess. */
   npcBoss?: (code: number) => boolean | null;
+  /** Whether an NPC code is a training dummy, and how long a run on it lasts (null = runs are off). */
+  npcDummy?: (code: number) => boolean;
+  trainingSec?: () => number | null;
   /** Called once for every finished fight (saved to the history). */
   onEncounter?: (record: EncounterRecord) => void;
   /** Starts a character lookup; returns false when lookups are switched off. */
@@ -144,6 +167,8 @@ interface Profile {
   abyssRank: number | null;
   abyssPoints: number | null;
   lookup: LookupState;
+  /** Gear score and combat power came from the game: fresher than the official page. */
+  fromGame?: boolean;
   /** Class skills seen from this player, and the class they point to (it wins over what the records say). */
   skillsSeen?: Set<number>;
   skillClass?: PlayerCard['className'];
@@ -492,7 +517,15 @@ export class Engine {
   /** Entities that died (players and NPCs): a dead boss no longer holds its fight open. */
   private readonly deadIds = new Set<number>();
 
-  private target: { id: number; name: string; source: TargetSnapshot['source']; at: number } | null = null;
+  private lastTraining: { id: string; dps: number; seconds: number } | null = null;
+  private readonly training = new TrainingRuns(
+    () => this.opts.store.training ?? [],
+    (runs) => {
+      this.opts.store.training = runs;
+      this.dirty = true;
+    },
+  );
+  private target: { id: number; name: string; source: 'attacked' | 'attackedBy'; at: number } | null = null;
   /** The entity selected in the game (player, NPC, anything), as the game says. */
   private selected: number | null = null;
   /** Skills used by the players around, for the opponent window. */
@@ -589,6 +622,9 @@ export class Engine {
 
   /** Your max HP: the last one the game reported (kept across zones and restarts), never lowered by a partial HP frame. */
   private selfMaxHp = 0;
+  private selfCharId: number | null = null;
+  private readonly session = new PvpSession();
+  private readonly flight = new FlightGauge();
   private odyleNow: { basic: number; charged: number; at: number } | null = null;
 
   private restoreOdyle(name: string): void {
@@ -706,6 +742,11 @@ export class Engine {
     switch (ev.t) {
       case 'self':
         this.selfId = ev.id;
+        if (ev.flight) this.flight.update(ev.flight.fp, ev.flight.maxFp, ev.flight.costCut, now);
+        if (ev.charId !== undefined) {
+          this.selfCharId = ev.charId;
+          this.session.character(ev.charId, ev.name ?? SELF_FALLBACK_NAME, classFromCode(ev.classCode));
+        }
         if (ev.name) {
           this.selfName = ev.name;
           this.opts.store.lastSelf = ev.name;
@@ -728,14 +769,38 @@ export class Engine {
         profile.server = ev.server ?? profile.server;
         profile.className = classFromCode(ev.classCode) ?? profile.className;
         profile.legion = ev.legion ?? profile.legion;
-        if (ev.state) {
-          this.effects.replace(ev.id, ev.state.effects, now, this.clockOffset);
-          this.hp.set(ev.id, { cur: ev.state.hp, max: ev.state.maxHp, at: now });
-        }
+        if (ev.charId !== undefined) this.session.character(ev.charId, ev.name, profile.className);
+        this.applyState(ev.id, ev.state, now);
         // ev.gearScore is NOT used: compared with the game it is another stat (Aeryn: 3783 in
-        // the record vs 2873 in game). Other players' GS comes from their official profile.
+        // the record vs 2873 in game). The game's own GS and CP are in ev.power.
+        if (ev.power) this.applyPower(profile, ev.power);
         break;
       }
+      case 'stranger': {
+        const name = hiddenName(ev.id);
+        this.entities.set(ev.id, name);
+        this.contextDirty = true;
+        const profile = this.profile(name);
+        profile.className = classFromCode(ev.classCode) ?? profile.className;
+        profile.lookup = 'off';
+        if (ev.power) this.applyPower(profile, ev.power);
+        this.applyState(ev.id, ev.state, now);
+        break;
+      }
+      case 'flight':
+        if (ev.id === this.selfId) this.flight.update(ev.fp, ev.maxFp, ev.costCut, now);
+        break;
+      case 'fieldBosses': {
+        const key = String((this.selfName ? this.profile(this.selfName).server : null) ?? 0);
+        const known = ((this.opts.store.fieldBosses ??= {})[key] ??= {});
+        const offset = this.clockOffset ?? 0;
+        for (const b of ev.bosses) known[b.id] = { alive: b.alive, at: b.at !== null ? b.at - offset : null, readAt: now };
+        this.dirty = true;
+        break;
+      }
+      case 'arenaScore':
+        this.session.score(ev.scores);
+        break;
       case 'partyList': {
         // the party finder list carries your own party before its roster comes (other meters fill their lobby from it):
         // take your entry as the party, unless the roster already named the same people (it is the better source)
@@ -781,6 +846,7 @@ export class Engine {
           const profile = this.profile(m.name);
           profile.server = m.server;
           profile.className = classFromCode(m.classCode) ?? profile.className;
+          this.session.character(characterKey(m.server, m.characterId), m.name, profile.className);
           profile.level = m.level;
           profile.gearScore = m.gearScore ?? profile.gearScore;
           profile.combatPower = m.combatPower ?? profile.combatPower;
@@ -933,6 +999,7 @@ export class Engine {
       case 'mapLoad':
         this.lastMapLoad = now;
         this.mapId = ev.mapId;
+        this.session.map(ev.mapId);
         // A dungeon reloads its map after a wipe and between bosses: that is still the same run, so the
         // death count carries on. Only a different map, or a long gap, starts a new run.
         if (this.runMapId !== ev.mapId || idleBefore > RUN_GAP_MS) this.startRun(now);
@@ -1021,10 +1088,10 @@ export class Engine {
     profile.lookup = 'ok';
     profile.faction = result.faction ?? profile.faction;
     profile.server = profile.server ?? result.server ?? null;
-    profile.combatPower = result.combatPower ?? profile.combatPower;
+    if (!profile.fromGame) profile.combatPower = result.combatPower ?? profile.combatPower;
     profile.itemLevel = result.itemLevel ?? profile.itemLevel;
     // The game's "GS" is the profile's item level; own GS stays the identity packet's value.
-    if (name !== this.selfName && result.itemLevel != null) profile.gearScore = result.itemLevel;
+    if (name !== this.selfName && result.itemLevel != null && !profile.fromGame) profile.gearScore = result.itemLevel;
     profile.abyssRank = result.abyssRank;
     profile.abyssPoints = result.abyssPoints;
     profile.className = profile.className ?? result.className;
@@ -1071,8 +1138,9 @@ export class Engine {
     this.meter = null;
   }
 
-  /** Clears the current player fight. Today's K/D/A is kept: it only starts over on a new day. */
+  /** Clears the current player fight and the session. Today's K/D/A is kept: it only starts over on a new day. */
   resetPvp(): void {
+    this.session.reset();
     this.pvpMine = null;
     this.pvpTheirs = null;
     this.duels.clear();
@@ -1113,6 +1181,7 @@ export class Engine {
       const theirs = this.pvpTheirs;
       if (targetId === this.selfId && mine && theirs && now - Math.max(mine.last, theirs.last) <= this.pvpIdleMs()) {
         theirs.add(UNKNOWN_SOURCE, amount, crit, now, info);
+        this.session.trade(0, amount, now);
         this.duel(UNKNOWN_SOURCE, -1, now).taken += amount; // shown as a share of your HP like the named opponents
       }
       return;
@@ -1144,7 +1213,12 @@ export class Engine {
         if (this.lobby && this.isBossEntity(targetId, this.hpPeak.get(targetId) ?? 0)) this.lobby.dismissed = true;
       }
       this.meter.add(actor, amount, crit, now, info);
-      if (actorId === this.selfId) this.focus = { id: targetId, at: now };
+      if (actorId === this.selfId) {
+        this.focus = { id: targetId, at: now };
+        const code = this.npcCodes.get(targetId);
+        const seconds = this.opts.trainingSec?.() ?? null;
+        if (seconds !== null && code !== undefined && this.opts.npcDummy?.(code)) this.trained(this.training.hit(baseSkill(ev.skill), amount, crit, seconds, this.ownClass(), now));
+      }
       return;
     }
 
@@ -1180,6 +1254,7 @@ export class Engine {
       (this.pvpTheirs as Fight).touch(target); // the opponent shows up (and is saved) even if they never hit back
       if (actorId === this.selfId) {
         this.touchDuel(this.duel(foe, foeId, now), now).dealt += amount;
+        this.session.trade(amount, 0, now);
         this.rival(target, now).dealt += amount;
         this.target = { id: foeId, name: target, source: 'attacked', at: now };
         this.lookup(this.profile(target));
@@ -1188,6 +1263,7 @@ export class Engine {
       (this.pvpTheirs as Fight).add(actor, amount, crit, now, info);
       if (targetId === this.selfId) {
         this.touchDuel(this.duel(foe, foeId, now), now).taken += amount;
+        this.session.trade(0, amount, now);
         this.rival(actor, now).taken += amount;
         if (!this.target || this.target.source === 'attackedBy' || now - this.target.at > TARGET_HOLD_MS) {
           this.target = { id: foeId, name: actor, source: 'attackedBy', at: now };
@@ -1244,6 +1320,7 @@ export class Engine {
   }
 
   private onAbyssPoints(points: number, limit: number, now: number): void {
+    this.session.abyssPoints(points);
     const day = this.day(now);
     if (day.apStart === null || day.apLast === null) {
       day.apStart = points;
@@ -1305,6 +1382,8 @@ export class Engine {
   }
 
   private rival(name: string, now: number): RivalRecord {
+    // an entity number means someone else next time: no lifetime record
+    if (isHiddenName(name)) return { wins: 0, losses: 0, dealt: 0, taken: 0, encounters: 0, lastSeen: 0 };
     const rivals = this.opts.store.rivals;
     let record = rivals[name];
     if (!record) record = rivals[name] = { wins: 0, losses: 0, dealt: 0, taken: 0, encounters: 0, lastSeen: 0 };
@@ -1317,6 +1396,9 @@ export class Engine {
   private logKill(entry: KillEntry): void {
     const log = (this.opts.store.killLog ??= []);
     log.push(entry);
+    if (entry.kind === 'kill') this.session.kill(entry.at);
+    else if (entry.kind === 'assist') this.session.assist(entry.at);
+    else this.session.death(entry.killer, entry.at);
     if (log.length > KILL_LOG_MAX) log.splice(0, log.length - KILL_LOG_MAX);
     this.markDuel(entry, 1);
     this.dirty = true;
@@ -1729,7 +1811,7 @@ export class Engine {
     const today = this.opts.store.daily[dayKey(now)] ?? emptyDaily();
     const todayKey = dayKey(now);
     const feed = (this.opts.store.killLog ?? []).filter((k) => dayKey(k.at) === todayKey).slice(-PVP_FEED_SHOWN).reverse();
-    const base = { kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
+    const base = { session: this.session.view(this.selfCharId, now), kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
     const mine = this.pvpMine;
     const theirs = this.pvpTheirs;
     if (!mine || !theirs) {
@@ -1749,20 +1831,62 @@ export class Engine {
     };
   }
 
-  targetSnapshot(): TargetSnapshot | null {
-    if (!this.target) return null;
-    return {
-      card: this.card(this.target.name),
-      record: this.opts.store.rivals[this.target.name] ?? null,
-      source: this.target.source,
-    };
+  /** Equal to the party list's values for all 145 records of the captures that could be compared. */
+  private applyPower(profile: Profile, power: PlayerPower): void {
+    profile.level = power.level;
+    if (power.gearScore > 0) profile.gearScore = power.gearScore;
+    if (power.combatPower > 0) profile.combatPower = power.combatPower;
+    profile.fromGame = true;
+  }
+
+  private applyState(id: number, state: PlayerState | undefined, now: number): void {
+    if (!state) return;
+    this.effects.replace(id, state.effects, now, this.clockOffset);
+    this.hp.set(id, { cur: state.hp, max: state.maxHp, at: now });
+  }
+
+  /** A player already standing there when the app started has no record, but their skills give them (and their class) away. */
+  private unseenPlayer(id: number): string | null {
+    const skill = this.npcCodes.has(id) ? null : this.foeSkills.anySkill(id);
+    if (skill === null) return null;
+    const name = hiddenName(id);
+    const profile = this.profile(name);
+    profile.className = classFromSkill(skill);
+    profile.lookup = 'off';
+    return name;
+  }
+
+  private ownClass(): PlayerCard['className'] {
+    return this.selfName !== null ? this.card(this.selfName).className : null;
+  }
+
+  private trained(run: TrainingRun | null): void {
+    if (run) this.lastTraining = { id: run.id, dps: Math.round(run.damage / run.seconds), seconds: run.seconds };
+  }
+
+  trainingSnapshot(now: number): { live: TrainingLive | null; last: { id: string; dps: number; seconds: number } | null } {
+    this.trained(this.training.poll(this.ownClass(), now));
+    return { live: this.training.view(now), last: this.lastTraining };
+  }
+
+  flightSnapshot(now: number): FlightView | null {
+    return this.flight.view(now);
+  }
+
+  fieldBossSnapshot(): { id: number; alive: boolean; at: number | null; readAt: number }[] {
+    const name = this.selfName ?? this.opts.store.lastSelf;
+    const stores = this.opts.store.fieldBosses ?? {};
+    const server = name ? this.profiles.get(name)?.server : null;
+    // before the game names your character: the server read last
+    const key = server != null ? String(server) : Object.keys(stores).at(-1);
+    return key === undefined ? [] : Object.entries(stores[key] ?? {}).map(([id, b]) => ({ id: Number(id), ...b }));
   }
 
   /** The player to watch: the one selected in the game, else the one you last traded damage with. Never your own party. */
   private opponent(now: number): { id: number; name: string; source: EnemySnapshot['source'] } | null {
     if (this.selected !== null && this.selected !== this.selfId) {
-      const name = this.entities.get(this.selected);
-      if (name !== undefined && !this.isMySide(name, this.selected)) return { id: this.selected, name, source: 'selected' };
+      const name = this.entities.get(this.selected) ?? this.unseenPlayer(this.selected);
+      if (name !== null && !this.isMySide(name, this.selected)) return { id: this.selected, name, source: 'selected' };
     }
     if (this.target && now - this.target.at <= OPPONENT_HOLD_MS && !this.isMySide(this.target.name, this.target.id)) {
       return { id: this.target.id, name: this.target.name, source: 'fight' };

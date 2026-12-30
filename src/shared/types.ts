@@ -1,4 +1,6 @@
 import { DPS_MODES } from './dps';
+import { EVENT_IDS } from './schedule';
+import type { FieldBossState } from './fieldBosses';
 import { z } from 'zod';
 import type { PetRow, PetsSnapshot } from './pets';
 import { DEFAULT_HOTKEYS, isValidAccelerator } from './keys';
@@ -82,7 +84,7 @@ const colorsSchema = z.object({
 export type ColorSettings = z.infer<typeof colorsSchema>;
 export const DEFAULT_COLORS: ColorSettings = { classes: {}, self: null, tagBg: DEFAULT_TAG_BG, tagText: DEFAULT_TAG_TEXT };
 
-export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'enemy'] as const;
+export const PANEL_IDS = ['meter', 'pvp', 'target', 'daily', 'pets', 'boss', 'stagger', 'popups', 'cdPopups', 'castLog', 'classOverlay', 'alerts', 'summary', 'buffs', 'partyBuffs', 'debuffs', 'cooldowns', 'pvpSession', 'timers', 'flight'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 const panelBase = z.object({
@@ -272,6 +274,8 @@ export const enemySchema = z.object({
   /** Only players of the other faction, or ones you already fought (off = every selected player outside your party). */
   onlyFoes: z.boolean().default(false),
   showHp: z.boolean().default(true),
+  /** Gear score and combat power. */
+  showPower: z.boolean().default(true),
   showBuffs: z.boolean().default(true),
   showDebuffs: z.boolean().default(true),
   showCooldowns: z.boolean().default(true),
@@ -290,6 +294,67 @@ export const enemySchema = z.object({
 });
 export type EnemySettings = z.infer<typeof enemySchema>;
 export const DEFAULT_ENEMY: EnemySettings = enemySchema.parse({});
+
+/** The PvP session window and the sounds of a kill streak. */
+export const pvpSessionSchema = z.object({
+  showDamage: z.boolean().default(true),
+  /** The battlefield's score list. */
+  showScores: z.boolean().default(true),
+  scoreRows: z.number().int().min(3).max(30).default(10),
+  showAp: z.boolean().default(true),
+  /** A sound for every kill of yours, higher with each one in a row. */
+  streakSound: z.boolean().default(true),
+  streakVolume: z.number().min(0).max(1).default(0.5),
+});
+export type PvpSessionSettings = z.infer<typeof pvpSessionSchema>;
+export const DEFAULT_PVP_SESSION: PvpSessionSettings = pvpSessionSchema.parse({});
+
+/** The wings' gauge as time left. */
+export const flightSchema = z.object({
+  /** Hidden while you are on the ground with a full gauge. */
+  hideFull: z.boolean().default(true),
+  /** The times for the other ways of moving under the main one. */
+  showOthers: z.boolean().default(true),
+  /** Red below this many seconds. */
+  warnSec: z.number().int().min(0).max(60).default(10),
+  /** Say it aloud when the time falls below warnSec in flight. */
+  voice: z.boolean().default(false),
+});
+export type FlightSettings = z.infer<typeof flightSchema>;
+export const DEFAULT_FLIGHT: FlightSettings = flightSchema.parse({});
+
+const eventAlertSchema = z.object({
+  on: z.boolean(),
+  leadMin: z.number().int().min(0).max(60),
+  atStart: z.boolean(),
+});
+/** Event and field boss timers: the window, and the notices before they start. */
+export const timersSchema = z.object({
+  region: z.enum(['eu', 'nae', 'naw', 'sa', 'asia']).default('eu'),
+  /** Events listed in the window. */
+  shown: z.array(z.enum(EVENT_IDS)).max(EVENT_IDS.length).default(['invasion', 'shugo', 'rift', 'artifactSiege', 'siegeBosses']),
+  events: z.partialRecord(z.enum(EVENT_IDS), eventAlertSchema).default({}),
+  /** Field bosses with a notice; they are listed in the window too. */
+  bossAlerts: idList.default([]),
+  bossLeadMin: z.number().int().min(0).max(60).default(10),
+  /** Most rows in the window. */
+  rows: z.number().int().min(1).max(30).default(8),
+  voice: z.boolean().default(true),
+  chime: z.boolean().default(true),
+  /** A Windows notification, seen also outside the game. */
+  windows: z.boolean().default(false),
+});
+export type TimersSettings = z.infer<typeof timersSchema>;
+export const DEFAULT_TIMERS: TimersSettings = timersSchema.parse({});
+
+/** Timed runs on a training dummy, and the notice when you beat your best DPS on a boss. */
+export const trainingSchema = z.object({
+  enabled: z.boolean().default(true),
+  seconds: z.number().int().min(10).max(600).default(60),
+  records: z.boolean().default(true),
+});
+export type TrainingSettings = z.infer<typeof trainingSchema>;
+export const DEFAULT_TRAINING: TrainingSettings = trainingSchema.parse({});
 
 /** Pop-ups when a buff starts on you ("Bloodlust · trwa 7 s") or a tracked skill is ready again. */
 export const popupsSchema = z.object({
@@ -508,7 +573,9 @@ export const settingsSchema = z.object({
     partyBuffs: panelSchema.default({ x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
     debuffs: panelSchema.default({ x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
     cooldowns: panelSchema.default({ x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false }),
-    enemy: panelSchema.default({ x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
+    pvpSession: panelSchema.default({ x: 420, y: 620, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
+    timers: panelSchema.default({ x: 1100, y: 480, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
+    flight: panelSchema.default({ x: 820, y: 800, w: 240, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false }),
   }),
   opacity: z.number().min(0.05).max(1),
   /** Hide the overlay while the system cursor is visible (in-game menus). */
@@ -586,6 +653,10 @@ export const settingsSchema = z.object({
   popups: popupsSchema.default(DEFAULT_POPUPS),
   castLog: castLogSchema.default(DEFAULT_CAST_LOG),
   enemy: enemySchema.default(DEFAULT_ENEMY),
+  pvpSession: pvpSessionSchema.default(DEFAULT_PVP_SESSION),
+  flight: flightSchema.default(DEFAULT_FLIGHT),
+  timers: timersSchema.default(DEFAULT_TIMERS),
+  training: trainingSchema.default(DEFAULT_TRAINING),
   /** Per-class overlays; a class missing here uses DEFAULT_CLASS_OVERLAY. */
   classOverlays: z.partialRecord(z.enum(CLASS_NAMES), classOverlaySchema).default({}),
   /** All class overlays hide while you are dead and come back once you are up again. */
@@ -618,7 +689,7 @@ export const DEFAULT_SETTINGS: Settings = {
   panels: {
     meter: { x: 24, y: 220, w: 360, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     pvp: { x: 24, y: 540, w: 380, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
-    target: { x: 420, y: 24, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    target: { x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     daily: { x: 24, y: 24, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     pets: { x: 1100, y: 220, w: 300, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
     boss: { x: 760, y: 24, w: 420, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
@@ -633,7 +704,9 @@ export const DEFAULT_SETTINGS: Settings = {
     partyBuffs: { x: 24, y: 760, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
     debuffs: { x: 760, y: 90, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
     cooldowns: { x: 760, y: 520, w: 360, scale: 1, h: null, visible: false, pinned: false, opacity: null, onlyInCombat: false },
-    enemy: { x: 420, y: 420, w: 340, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    pvpSession: { x: 420, y: 620, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    timers: { x: 1100, y: 480, w: 260, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
+    flight: { x: 820, y: 800, w: 240, scale: 1, h: null, visible: true, pinned: false, opacity: null, onlyInCombat: false },
   },
   opacity: 0.94,
   hideOnCursor: true,
@@ -675,6 +748,10 @@ export const DEFAULT_SETTINGS: Settings = {
   popups: DEFAULT_POPUPS,
   castLog: DEFAULT_CAST_LOG,
   enemy: DEFAULT_ENEMY,
+  pvpSession: DEFAULT_PVP_SESSION,
+  flight: DEFAULT_FLIGHT,
+  timers: DEFAULT_TIMERS,
+  training: DEFAULT_TRAINING,
   classOverlays: {},
   classOverlayHideDead: false,
   controlWindow: { w: 1180, h: 820, maximized: false },
@@ -859,7 +936,34 @@ export interface DaySummary {
   ap: number | null;
 }
 
+export interface TrainingRun {
+  id: string;
+  at: number;
+  seconds: number;
+  className: ClassName | null;
+  damage: number;
+  hits: number;
+  crits: number;
+  skills: { skill: number; name: string | null; icon: string | null; damage: number; hits: number }[];
+}
+
+export interface TrainingLive {
+  leftMs: number;
+  damage: number;
+  dps: number;
+}
+
+/** Your best DPS on a boss was just beaten. */
+export interface BossRecord {
+  id: string;
+  boss: string;
+  dps: number;
+  previous: number;
+}
+
 export interface HistoryData {
+  /** Runs on the training dummy, newest first. */
+  training: TrainingRun[];
   /** Statistics per local day ("2026-11-16"). */
   daily: Record<string, DaySummary>;
   /** Kills, deaths and assists with names, newest first (the most recent ones are kept). */
@@ -1108,7 +1212,48 @@ export interface DeathSnapshot {
 export type KdaAction = 'kill' | 'death' | 'assist' | 'undo';
 export const kdaActionSchema = z.enum(['kill', 'death', 'assist', 'undo']);
 
+/** One player of the battlefield's score list; name null = not seen (or hidden by the game). */
+export interface PvpScore {
+  id: number;
+  name: string | null;
+  className: ClassName | null;
+  isSelf: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+
+export interface PvpSessionView {
+  durationMs: number;
+  dealt: number;
+  taken: number;
+  /** Damage dealt per second of actual fighting. */
+  dps: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  /** Kills in a row since your last death. */
+  streak: number;
+  lastKiller: string | null;
+  /** Abyss Points gained on this map. */
+  apGained: number;
+  scores: PvpScore[];
+}
+
+export type FlightMode = 'glide' | 'forward' | 'sprint';
+export interface FlightView {
+  /** 0..1 */
+  pct: number;
+  flying: boolean;
+  /** How you move right now; null = on the ground or not known yet. */
+  mode: FlightMode | null;
+  leftMs: Record<FlightMode, number>;
+  totalMs: Record<FlightMode, number>;
+}
+
 export interface PvpSnapshot {
+  /** This PvP outing; null = none yet. */
+  session: PvpSessionView | null;
   /** Today's kills, deaths and assists with names, newest first. */
   feed: KillEntry[];
   active: boolean;
@@ -1122,12 +1267,6 @@ export interface PvpSnapshot {
   theirsTotal: number;
 }
 
-export interface TargetSnapshot {
-  card: PlayerCard;
-  record: RivalRecord | null;
-  /** How the target was picked: by combat (the opponent window also follows the selected target). */
-  source: 'attacked' | 'attackedBy';
-}
 
 export interface LobbyMember {
   card: PlayerCard;
@@ -1200,10 +1339,15 @@ export interface OverlaySnapshot {
   self: PlayerCard | null;
   meter: MeterSnapshot;
   pvp: PvpSnapshot;
-  target: TargetSnapshot | null;
   lobby: LobbySnapshot | null;
   effects: EffectsSnapshot;
   daily: DailySnapshot;
+  flight: FlightView | null;
+  training: { live: TrainingLive | null; last: { id: string; dps: number; seconds: number } | null };
+  /** The latest beaten record since the start of the app. */
+  record: BossRecord | null;
+  /** Field bosses as the world map last showed them, on your server. */
+  fieldBosses: FieldBossState[];
   settings: Settings;
 }
 
@@ -1230,7 +1374,7 @@ export interface OverlayApi {
   getEncounter(id: string): Promise<EncounterRecord | null>;
   setName(kind: NameKind, key: string, name: string): void;
   /** Deletes a saved boss run, a single fight, a PvP fight, or all PvP fights of one day ("2026-11-16") from the history. */
-  deleteHistory(kind: 'run' | 'encounter' | 'pvpday', id: string): void;
+  deleteHistory(kind: 'run' | 'encounter' | 'pvpday' | 'training', id: string): void;
   /** A text box has (or lost) focus: the overlay window becomes focusable so it can take keystrokes. */
   setTextInput(on: boolean): void;
   /** Quits the whole app (from the taskbar window). */

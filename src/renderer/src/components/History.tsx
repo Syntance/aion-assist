@@ -7,6 +7,7 @@ import { clock, compact, grouped, percent } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { KdaButtons } from './KdaButtons';
 import { Renamable } from './Renamable';
+import { TrainingList } from './training';
 
 interface Props {
   onDetail: (name: string, source: string) => void;
@@ -490,6 +491,9 @@ function PvpDays({
   );
 }
 
+export type HistoryTab = 'boss' | 'pvp' | 'training';
+const TAB_LABEL: Record<HistoryTab, string> = { boss: 'Bossy', pvp: 'PvP', training: 'Manekin' };
+
 /** Saved dungeon runs and the bosses fought in them. */
 export function HistoryWindow({
   tab,
@@ -499,8 +503,8 @@ export function HistoryWindow({
   onSelect,
   onDeselect,
 }: {
-  tab: 'boss' | 'pvp';
-  onTab: (tab: 'boss' | 'pvp') => void;
+  tab: HistoryTab;
+  onTab: (tab: HistoryTab) => void;
   onClose: () => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -516,13 +520,14 @@ export function HistoryWindow({
     return () => clearInterval(t);
   }, [reload]);
 
-  const remove = (kind: 'run' | 'encounter' | 'pvpday', id: string) => {
+  const remove = (kind: 'run' | 'encounter' | 'pvpday' | 'training', id: string) => {
     window.overlay.deleteHistory(kind, id);
     // drop it from the view at once; the main process saves it and the next refresh confirms
     setData((d) => {
       if (!d) return d;
       return {
         ...d,
+        training: kind === 'training' ? d.training.filter((r) => r.id !== id) : d.training,
         runs:
           kind === 'run'
             ? d.runs.filter((r) => r.id !== id)
@@ -555,7 +560,7 @@ export function HistoryWindow({
       <header className="flex items-center gap-2 bg-panel-head px-3 py-2">
         <h2 className="m-0 text-[14px] font-bold">Historia</h2>
         <div role="tablist" aria-label="Rodzaj historii" className="ml-2 flex gap-0.5 rounded-[7px] bg-row p-0.5">
-          {(['boss', 'pvp'] as const).map((id) => (
+          {(['boss', 'pvp', 'training'] as const).map((id) => (
             <button
               key={id}
               type="button"
@@ -564,8 +569,8 @@ export function HistoryWindow({
               onClick={() => onTab(id)}
               className={`rounded-[5px] px-2.5 py-0.5 text-[11px] font-semibold ${tab === id ? 'bg-accent/25 text-accent' : 'text-ink-dim hover:text-ink'}`}
             >
-              {id === 'boss' ? 'Bossy' : 'PvP'}
-              <span className="num ml-1 text-[10px] font-normal text-ink-mute">{data ? (id === 'boss' ? data.runs.length : data.pvp.length) : ''}</span>
+              {TAB_LABEL[id]}
+              <span className="num ml-1 text-[10px] font-normal text-ink-mute">{data ? (id === 'boss' ? data.runs : id === 'pvp' ? data.pvp : data.training).length : ''}</span>
             </button>
           ))}
         </div>
@@ -578,6 +583,8 @@ export function HistoryWindow({
       <div className="overflow-y-auto">
         {!data ? (
           <p className="m-0 px-3 py-3 text-[12px] text-ink-mute">Wczytuję…</p>
+        ) : tab === 'training' ? (
+          <TrainingList runs={data.training} onDelete={(id) => remove('training', id)} />
         ) : tab === 'pvp' ? (
           <PvpDays data={data} selectedId={selectedId} onSelect={onSelect} onRemove={remove} onChanged={reload} />
         ) : data.runs.length === 0 ? (
@@ -592,7 +599,7 @@ export function HistoryWindow({
           </ul>
         )}
       </div>
-      {data && (tab === 'boss' ? data.runs.length : data.pvp.length) > 0 && (
+      {data && tab !== 'training' && (tab === 'boss' ? data.runs.length : data.pvp.length) > 0 && (
         <p className="num m-0 border-t border-line px-3 py-1.5 text-[10px] text-ink-mute">
           Wszystkie dane zostają na tym komputerze · łącznie {grouped(tab === 'boss' ? data.runs.reduce((n, r) => n + r.encounters.length, 0) : data.pvp.length)} walk
         </p>

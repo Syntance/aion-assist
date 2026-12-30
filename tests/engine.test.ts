@@ -122,7 +122,7 @@ describe('PvP tracking', () => {
     expect(pvp.theirsTotal).toBe(3000);
     expect(pvp.theirs[0].card).toMatchObject({ name: 'Milenium', faction: 'asmodian', className: 'gladiator' });
     expect(store.rivals.Milenium).toMatchObject({ dealt: 1200, taken: 3000, encounters: 1 });
-    expect(engine.targetSnapshot()).toMatchObject({ card: { name: 'Milenium' }, source: 'attacked' });
+    expect(engine.effectsSnapshot(T0 + 500).enemy).toMatchObject({ card: { name: 'Milenium' } });
     expect(lookups).toEqual(['SilentDeath', 'Milenium']);
     // PvP damage never leaks into the PvE meter
     expect(engine.meterSnapshot(T0 + 500).rows).toEqual([]);
@@ -715,7 +715,7 @@ describe('demo source', () => {
     expect(engine.meterSnapshot(now).rows.length).toBe(5);
     const pvp = engine.pvpSnapshot(now);
     expect(pvp.kills + pvp.deaths).toBeGreaterThan(0);
-    expect(engine.targetSnapshot()).not.toBeNull();
+    expect(engine.pvpSnapshot(now).session).not.toBeNull();
     expect(engine.dailySnapshot(now).apGained).toBeGreaterThan(0);
   });
 });

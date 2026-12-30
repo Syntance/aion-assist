@@ -28,6 +28,8 @@ import {
   type PanelId,
   type ClassName,
   type PlayerDetail,
+  type BossRecord,
+  type EncounterRecord,
 } from '@shared/types';
 import { PetBook, petForMonster } from '@core/pets/petBook';
 import type { GameEvent } from '@core/protocol/events';
@@ -45,6 +47,7 @@ import { readPetTrackerProfiles } from './petTrackerImport';
 import { readContext, readIdentity, readOpcodeOverrides, Store, writeContext, writeIdentity } from './store';
 import { acceleratorLabel } from '@shared/keys';
 import { onlySent } from '@shared/patch';
+import { dpsSeconds, type DpsMode } from '@shared/dps';
 import { focusWindow, getCursorState, getForegroundWindow } from './win32';
 
 const POLL_MS = 150;
@@ -219,6 +222,28 @@ function main(): void {
   };
   fixHistory();
 
+  const DUMMY_NAME = /scarecrow|punching bag/i;
+  /** Your best DPS on each boss, per way of timing it; before there is one, the saved history gives it. */
+  let bossRecord: BossRecord | null = null;
+  const ownDps = (rec: EncounterRecord, mode: DpsMode): number | null => {
+    const row = rec.rows.find((r) => r.isSelf);
+    return row && rec.durationMs >= 15_000 ? Math.round(row.damage / dpsSeconds(rec.durationMs, row.joinedMs, row.lastMs, { mode })) : null;
+  };
+  function noteRecord(rec: EncounterRecord): void {
+    if (rec.kind === 'pvp' || rec.npcCode === null || catalog.npc(rec.npcCode)?.boss !== true) return;
+    const name = npcName(rec.npcCode);
+    if (name === null || DUMMY_NAME.test(name)) return;
+    const mode = settings().dpsMode;
+    const dps = ownDps(rec, mode);
+    if (dps === null || dps <= 0) return;
+    const bests = (store.data.bests ??= {});
+    const key = `${mode}:${rec.npcCode}`;
+    const previous = bests[key] ?? Math.max(0, ...history.encounters().filter((e) => e.npcCode === rec.npcCode).map((e) => ownDps(e, mode) ?? 0));
+    if (dps > previous && previous > 0) bossRecord = { id: rec.id, boss: name, dps, previous };
+    bests[key] = Math.max(dps, previous);
+    store.saveSoon();
+  }
+
   const engine: Engine = new Engine({
     store: store.data,
     knownDungeon,
@@ -229,7 +254,12 @@ function main(): void {
     bossOnly: () => settings().historyBossOnly,
     npcName,
     npcBoss: (code) => catalog.npc(code)?.boss ?? null,
-    onEncounter: (record) => history.add(record),
+    npcDummy: (code) => DUMMY_NAME.test(npcName(code) ?? ''),
+    trainingSec: () => (settings().training.enabled ? settings().training.seconds : null),
+    onEncounter: (record) => {
+      noteRecord(record);
+      history.add(record);
+    },
     requestLookup: (name, server) => {
       if (demoMode) {
         setTimeout(() => engine.applyLookup(name, demoLookup(name), Date.now()), 600);
@@ -498,10 +528,13 @@ function main(): void {
       self: engine.selfSnapshot(),
       meter: engine.meterSnapshot(now),
       pvp: engine.pvpSnapshot(now),
-      target: engine.targetSnapshot(),
       lobby: engine.lobbySnapshot(),
       effects: withEffectNames(engine.effectsSnapshot(now)),
       daily: engine.dailySnapshot(now),
+      flight: engine.flightSnapshot(now),
+      training: engine.trainingSnapshot(now),
+      record: bossRecord,
+      fieldBosses: engine.fieldBossSnapshot(),
       settings: settings(),
     };
   }
@@ -895,6 +928,7 @@ function main(): void {
       daily[date] = { kills: d.kills, deaths: d.deaths, assists: d.assists, ap: d.apStart !== null && d.apLast !== null ? d.apBanked + d.apLast - d.apStart : null };
     }
     const data = history.data(merged, daily, [...(store.data.killLog ?? [])].reverse(), store.data.rivals);
+    data.training = [...(store.data.training ?? [])].reverse().map((r) => ({ ...r, skills: r.skills.map((s) => ({ ...s, ...skillView(s.skill) })) }));
     const bossCodes = new Set<number>();
     for (const run of data.runs) {
       for (const enc of run.encounters) if (enc.npcCode !== null) bossCodes.add(enc.npcCode);
@@ -941,9 +975,13 @@ function main(): void {
     return result;
   });
   ipcMain.on(IPC.deleteHistory, (_e, rawKind: unknown, rawId: unknown) => {
-    if ((rawKind !== 'run' && rawKind !== 'encounter' && rawKind !== 'pvpday') || typeof rawId !== 'string' || rawId.length > 64) return;
+    if ((rawKind !== 'run' && rawKind !== 'encounter' && rawKind !== 'pvpday' && rawKind !== 'training') || typeof rawId !== 'string' || rawId.length > 64) return;
     if (rawKind === 'run') history.deleteRun(rawId);
     else if (rawKind === 'pvpday') history.deletePvpDay(rawId);
+    else if (rawKind === 'training') {
+      store.data.training = (store.data.training ?? []).filter((r) => r.id !== rawId);
+      store.saveSoon();
+    }
     else history.deleteEncounter(rawId);
   });
   ipcMain.on(IPC.setName, (_e, rawKind: unknown, rawKey: unknown, rawName: unknown) => {

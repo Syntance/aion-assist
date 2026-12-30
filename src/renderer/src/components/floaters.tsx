@@ -1,7 +1,8 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlertSettings, OverlaySnapshot, PlayerDetail } from '@shared/types';
 import { clock, compact, percent, ttkText } from '../format';
 import { Panel, PreviewContext } from './Panel';
+import type { TimerBanner } from './timers';
 
 /**
  * Floaters: small windows that sit on their own on the screen (boss HP, alerts, the fight summary).
@@ -139,7 +140,7 @@ export interface Alert {
   id: number;
   text: string;
   /** What raised it, for the colour of the banner. */
-  kind: 'death' | 'boss' | 'net' | 'party';
+  kind: 'death' | 'boss' | 'net' | 'party' | 'timer';
   at: number;
 }
 
@@ -164,6 +165,8 @@ interface Watch {
   bossFired: Set<number>;
   broken: boolean;
   pingAt: number;
+  runId: string | null;
+  recordId: string | null;
   lobby: Set<string> | null;
   /** Your buffs (id -> ms left) and the cooldowns running. */
   buffs: Map<number, number>;
@@ -175,7 +178,7 @@ interface Watch {
  * Watches the snapshots for the events the alerts are set to and returns the banners still on screen.
  * Runs whether or not the alerts window is shown: the voice works on its own.
  */
-export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
+export function useAlerts(snap: OverlaySnapshot | null, timerNotices: readonly TimerBanner[] = []): Alert[] {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const watch = useRef<Watch | null>(null);
   const nextId = useRef(1);
@@ -198,6 +201,8 @@ export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
       bossFired: prev && focus && prev.bossId === focus.id ? prev.bossFired : new Set(),
       broken: focus?.stagger?.broken ?? false,
       pingAt: prev?.pingAt ?? 0,
+      runId: snap.training.last?.id ?? null,
+      recordId: snap.record?.id ?? null,
       lobby: snap.lobby ? new Set(snap.lobby.members.filter((m) => !m.isSelf).map((m) => m.card.name)) : null,
       buffs: new Map(snap.effects.self.filter((b) => b.mine && b.leftMs !== null).map((b) => [b.id, b.leftMs ?? 0])),
       buffWarned: new Set(prev?.buffWarned ?? []),
@@ -250,6 +255,10 @@ export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
           raise(`${name ?? 'Umiejętność'} gotowa`, 'party');
         }
       }
+      const run = snap.training.last;
+      if (run && run.id !== prev.runId) raise(`Koniec próby: ${compact(run.dps)} DPS`, 'party');
+      const record = snap.record;
+      if (record && record.id !== prev.recordId && snap.settings.training.records) raise(`Nowy rekord: ${record.boss}, ${compact(record.dps)} DPS`, 'party');
       if (cfg.lobbyJoin && prev.lobby && next.lobby) {
         for (const name of next.lobby) if (!prev.lobby.has(name)) raise(`${name} dołączył do drużyny`, 'party');
       }
@@ -269,7 +278,8 @@ export function useAlerts(snap: OverlaySnapshot | null): Alert[] {
     return () => window.clearTimeout(t);
   }, [alerts, bannerMs]);
 
-  return alerts;
+  const banners = useMemo(() => timerNotices.map((n): Alert => ({ id: -n.id, text: n.text, kind: 'timer', at: n.at })), [timerNotices]);
+  return banners.length > 0 ? [...alerts, ...banners] : alerts;
 }
 
 const KIND_CLASS: Record<Alert['kind'], string> = {
@@ -277,6 +287,7 @@ const KIND_CLASS: Record<Alert['kind'], string> = {
   boss: 'border-accent text-accent',
   net: 'border-ink-mute text-ink',
   party: 'border-good text-good',
+  timer: 'border-accent text-ink',
 };
 
 export function AlertsFloater({ snap, alerts }: { snap: OverlaySnapshot; alerts: Alert[] }) {

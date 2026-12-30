@@ -2,19 +2,19 @@ import type { ClassName, EnemySettings, OverlaySnapshot } from '@shared/types';
 import { control, Row, Section, Switch } from './Settings';
 import { CatalogPicker } from './settingsExtras';
 
-/** Settings of the opponent window (in the Floatery tab). */
+/** Settings of the opponent window (the target window, in the Floatery tab). */
 export function EnemySection({ snap, myClass }: { snap: OverlaySnapshot; myClass: ClassName | null }) {
   const cfg = snap.settings.enemy;
   const set = (patch: Partial<EnemySettings>): void => window.overlay.updateSettings({ enemy: { ...cfg, ...patch } });
-  const toggle = (title: string, key: 'onlyFoes' | 'showHp' | 'showBuffs' | 'showDebuffs' | 'showCooldowns' | 'showUses' | 'showItems' | 'showPermanent' | 'showNames', hint?: string) => (
+  const toggle = (title: string, key: 'onlyFoes' | 'showHp' | 'showPower' | 'showBuffs' | 'showDebuffs' | 'showCooldowns' | 'showUses' | 'showItems' | 'showPermanent' | 'showNames', hint?: string) => (
     <Row title={title} hint={hint}>
-      <Switch label={`Skille przeciwnika: ${title}`} checked={cfg[key]} onChange={(v) => set({ [key]: v })} />
+      <Switch label={`Cel: ${title}`} checked={cfg[key]} onChange={(v) => set({ [key]: v })} />
     </Row>
   );
   return (
-    <Section title="Skille przeciwnika">
-      <Row title="Pokaż floater" hint="Bufy i debuffy gracza, z którym walczysz, i jego użyte skille z czasem do powrotu.">
-        <Switch label="Floater skilli przeciwnika" checked={snap.settings.panels.enemy.visible} onChange={(v) => window.overlay.updatePanel({ id: 'enemy', layout: { visible: v } })} />
+    <Section title="Cel">
+      <Row title="Pokaż okno" hint="GS, CP, bufy i debuffy gracza, z którym walczysz, i jego użyte skille z czasem do powrotu.">
+        <Switch label="Okno celu" checked={snap.settings.panels.target.visible} onChange={(v) => window.overlay.updatePanel({ id: 'target', layout: { visible: v } })} />
       </Row>
       <Row title="Kogo pokazywać" hint="Automatycznie: zaznaczony gracz, a gdy nikogo nie zaznaczasz, ten, z którym ostatnio wymieniłeś ciosy.">
         <select className={`${control} w-40`} aria-label="Kogo pokazywać" value={cfg.who} onChange={(e) => set({ who: e.target.value === 'selected' ? 'selected' : 'auto' })}>
@@ -24,6 +24,7 @@ export function EnemySection({ snap, myClass }: { snap: OverlaySnapshot; myClass
       </Row>
       {toggle('Tylko wrogowie', 'onlyFoes', 'Pomija graczy twojej frakcji, z którymi nie walczyłeś. Drużyny nie pokazuje nigdy.')}
       {toggle('Pasek HP', 'showHp')}
+      {toggle('Gear score i combat power', 'showPower')}
       {toggle('Aktywne bufy', 'showBuffs')}
       {toggle('Debuffy i kontrola', 'showDebuffs')}
       {toggle('Skille na cooldownie', 'showCooldowns', 'Czas podaje gra przy każdym użyciu. Ciosy i niektóre skille potrafią go potem skrócić, a tego gra o innych graczach nie wysyła, więc skill może wrócić wcześniej.')}

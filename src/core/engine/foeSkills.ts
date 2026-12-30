@@ -82,6 +82,11 @@ export class FoeSkills {
     return out.sort((a, b) => a.leftMs - b.leftMs);
   }
 
+  /** Any class skill of theirs, null = none seen. */
+  anySkill(actor: number): number | null {
+    return this.players.get(actor)?.uses.at(-1)?.skill ?? null;
+  }
+
   /** Their last skill uses, newest first. */
   uses(actor: number, now: number, withinMs: number): { id: number; skill: number; at: number }[] {
     return (this.players.get(actor)?.uses ?? []).filter((u) => now - u.at <= withinMs).reverse();

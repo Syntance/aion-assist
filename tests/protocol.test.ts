@@ -271,7 +271,7 @@ describe('decoders', () => {
     expect(decoder().decode(new W().hex('00 8d 90 9f 01 02 01 00 07 e5 00 00 00 00 00 00').done())).toEqual({ t: 'hp', id: 20_368, cur: 58_631, max: null });
     // max HP record (kind 7) and the u32 format used for the local player (kind 6 only: ignored)
     expect(decoder().decode(new W().hex('00 8d c8 5e 02 01 07').u64(17_171).done())).toEqual({ t: 'hp', id: 12_104, cur: null, max: 17_171 });
-    expect(decoder().decode(new W().hex('00 8d f9 04 01 01 06 5c 70 0b 00').done())).toBeNull();
+    expect(decoder().decode(new W().hex('00 8d f9 04 01 01 06 5c 70 0b 00').done())).toEqual({ t: 'flight', id: 633, fp: 749_660, maxFp: null });
   });
 
   it('decodes the stagger gauge and break per the documented layout', () => {

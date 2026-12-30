@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import type { EngineStore } from '@core/engine/engine';
-import { DEFAULT_SETTINGS, settingsSchema, type Settings } from '@shared/types';
+import { CLASS_NAMES, DEFAULT_SETTINGS, settingsSchema, type Settings } from '@shared/types';
 
 /** Everything the app persists: one local JSON file in the user-data folder. Nothing is uploaded. */
 
@@ -37,11 +37,26 @@ const killSchema = z.object({
   manual: z.boolean().optional(),
 });
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The opponent window took the place of the old target window: its place on the screen, size and shortcut move with it. */
+function mergeTargetWindow(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.panels) || !('enemy' in raw.panels)) return raw;
+  const { enemy, ...panels } = raw.panels;
+  const out: Record<string, unknown> = { ...raw, panels: { ...panels, target: enemy } };
+  if (isRecord(raw.panelHotkeys) && 'enemy' in raw.panelHotkeys) {
+    const { enemy: key, ...keys } = raw.panelHotkeys;
+    out.panelHotkeys = { ...keys, target: key };
+  }
+  return out;
+}
+
 /**
  * Keeps every setting that is still valid. A single bad or missing value (after an update changed a setting's shape)
  * must not reset all the others to their defaults.
  */
-export function salvageSettings(raw: unknown): Settings {
+export function salvageSettings(saved: unknown): Settings {
+  const raw = mergeTargetWindow(saved);
   const full = settingsSchema.safeParse(raw);
   if (full.success) return full.data;
   const src = typeof raw === 'object' && raw !== null ? new Map(Object.entries(raw)) : new Map<string, unknown>();
@@ -74,6 +89,24 @@ const fileSchema = z.object({
   odyle: z.record(z.string(), z.object({ basic: z.number(), charged: z.number(), at: z.number() })).catch({}),
   maxHp: z.record(z.string(), z.number()).catch({}),
   cooldowns: z.record(z.string(), z.number()).catch({}),
+  fieldBosses: z
+    .record(z.string(), z.record(z.string(), z.object({ alive: z.boolean(), at: z.number().nullable(), readAt: z.number() })))
+    .catch({}),
+  training: z
+    .array(
+      z.object({
+        id: z.string(),
+        at: z.number(),
+        seconds: z.number(),
+        className: z.enum(CLASS_NAMES).nullable(),
+        damage: z.number(),
+        hits: z.number(),
+        crits: z.number(),
+        skills: z.array(z.object({ skill: z.number(), name: z.string().nullable(), icon: z.string().nullable(), damage: z.number(), hits: z.number() })),
+      }),
+    )
+    .catch([]),
+  bests: z.record(z.string(), z.number()).catch({}),
   lastSelf: z.string().optional().catch(undefined),
 });
 

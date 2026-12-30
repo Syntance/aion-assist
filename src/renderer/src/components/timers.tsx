@@ -1,0 +1,125 @@
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { bossName, bossStatus } from '@shared/fieldBosses';
+import { dueNotices, eventTime, EVENT_NAMES } from '@shared/schedule';
+import type { OverlaySnapshot } from '@shared/types';
+import { compact } from '../format';
+import { speak } from './floaters';
+import { Panel, PreviewContext } from './Panel';
+import { playChime } from './pvpSession';
+
+/** Countdowns to the events and field bosses you follow, and the notices before they start. */
+
+export interface TimerBanner {
+  id: number;
+  text: string;
+  at: number;
+}
+
+/** "41 min 23 s", "2 h 41 min", "2 dni 10 h". */
+export function countdown(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  if (s < 3600) return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+  const m = Math.floor(s / 60);
+  if (m < 24 * 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  const days = Math.floor(m / 1440);
+  return `${days} ${days === 1 ? 'dzień' : 'dni'} ${Math.floor((m % 1440) / 60)} h`;
+}
+
+/** The current time, renewed every second. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  return now;
+}
+
+interface TimerRow {
+  key: string;
+  name: string;
+  text: string;
+  on: boolean;
+  sort: number;
+}
+
+export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'>, now: number): TimerRow[] {
+  const cfg = snap.settings.timers;
+  const rows: TimerRow[] = cfg.shown.map((id) => {
+    const t = eventTime(id, cfg.region, now);
+    return t.openUntil !== null
+      ? { key: id, name: EVENT_NAMES[id], text: `trwa, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
+      : { key: id, name: EVENT_NAMES[id], text: countdown(t.next - now), on: false, sort: t.next };
+  });
+  for (const id of cfg.bossAlerts) {
+    const status = bossStatus(snap.fieldBosses.find((b) => b.id === id), now);
+    if (status.kind === 'unknown') continue;
+    const waiting = status.kind === 'waiting';
+    rows.push({
+      key: `boss${id}`,
+      name: bossName(id),
+      text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? 'żyje' : 'powinien już być',
+      on: !waiting,
+      sort: waiting ? now + status.leftMs : 1,
+    });
+  }
+  return rows.sort((a, b) => a.sort - b.sort).slice(0, cfg.rows);
+}
+
+export function TimersFloater({ snap }: { snap: OverlaySnapshot }) {
+  const preview = useContext(PreviewContext);
+  const editMode = !preview && (snap.editMode || snap.altMode);
+  const now = useNow();
+  const rows = timerRows(snap, now);
+  const run = snap.training.live;
+  if (rows.length === 0 && !run && !editMode && !preview) return null;
+  return (
+    <Panel id="timers" title="Timery" layout={snap.settings.panels.timers} editMode={editMode}>
+      {run && (
+        <p className="num m-0 flex justify-between gap-3 px-2.5 pt-2 text-[12px] font-bold text-ink">
+          <span>Manekin, {compact(run.dps)} DPS</span>
+          <span className="text-accent">{Math.ceil(run.leftMs / 1000)} s</span>
+        </p>
+      )}
+      {rows.length === 0 ? (
+        <p className="m-0 p-2.5 text-[11px] text-ink-mute">Wybierz wydarzenia i bossów w ustawieniach, w zakładce Timery.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-1 px-2.5 py-2">
+          {rows.map((r) => (
+            <li key={r.key} className="flex items-baseline justify-between gap-3 text-[12px]">
+              <span className="min-w-0 truncate font-semibold text-ink">{r.name}</span>
+              <span className={`num shrink-0 font-bold ${r.on ? 'text-good' : 'text-accent'}`}>{r.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** Raises the notices that are due (voice, chime, Windows notification) and returns the banners still up. Works with the window hidden too. */
+export function useTimerNotices(snap: OverlaySnapshot | null): TimerBanner[] {
+  const [banners, setBanners] = useState<TimerBanner[]>([]);
+  const now = useNow();
+  const before = useRef(now);
+  const nextId = useRef(1);
+  const latest = useRef(snap);
+  latest.current = snap;
+  useEffect(() => {
+    const s = latest.current;
+    const since = before.current;
+    before.current = now;
+    if (!s) return;
+    const cfg = s.settings.timers;
+    const due = dueNotices(cfg, s.fieldBosses, since, now);
+    if (due.length === 0) return;
+    if (cfg.chime) playChime(s.settings.alerts.volume);
+    for (const n of due) {
+      if (cfg.voice) speak(n.text, s.settings.alerts);
+      if (cfg.windows) new Notification('Aion Assist', { body: n.text, silent: true });
+    }
+    setBanners((list) => [...list, ...due.map((n) => ({ id: nextId.current++, text: n.text, at: now }))].slice(-6));
+  }, [now]);
+  const keepMs = (snap?.settings.alerts.bannerSec ?? 6) * 1000;
+  return useMemo(() => banners.filter((b) => now - b.at < keepMs), [banners, now, keepMs]);
+}

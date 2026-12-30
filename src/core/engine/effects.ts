@@ -37,7 +37,7 @@ export const isSkillPress = (skill: number): boolean => skill % 10 === 0 && Math
 
 /**
  * A press, also of a skill variant whose id does not end in 0: the game gives its cooldown in the cast record
- * (13220131 12.9 s, 15061253 27.9 s, 17150001 54.9 s in the debug captures; the way NotMeter tells a press, 2026-12-22).
+ * (13220131 12.9 s, 15061253 27.9 s, 17150001 54.9 s in the debug captures; how a press is told, 2026-12-22).
  * Under 1 s is a follow-up hit's step (17150342 0.6 s), not a cooldown. Items (7-digit ids) are not skills.
  */
 export function isPressRecord(skill: number, timer: { cdMs?: number; nextMs?: number }): boolean {

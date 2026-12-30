@@ -33,6 +33,14 @@ export class Reader {
     this.pos = start;
   }
 
+  /** A second cursor at the same place, to try a layout without losing this one. */
+  fork(): Reader {
+    const copy = new Reader(this.buf, this.pos);
+    copy.flagByte = this.flagByte;
+    copy.flagBit = this.flagBit;
+    return copy;
+  }
+
   get remaining(): number {
     return this.buf.length - this.pos;
   }

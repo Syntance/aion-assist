@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react';
 import type { EnemyEffect, EnemySettings, EnemySnapshot, OverlaySnapshot } from '@shared/types';
+import { compact, grouped } from '../format';
 import { ClassIcon } from './ClassIcon';
 import { CLASS_VAR, IconTile, secText } from './effects';
 import { Panel, PreviewContext } from './Panel';
@@ -69,8 +70,9 @@ function EffectTiles({ list, cfg }: { list: EnemyEffect[]; cfg: EnemySettings })
   ));
 }
 
-function Head({ enemy, showHp }: { enemy: EnemySnapshot; showHp: boolean }) {
+function Head({ enemy, showHp, showPower }: { enemy: EnemySnapshot; showHp: boolean; showPower: boolean }) {
   const { card, hpCur, hpMax } = enemy;
+  const gear = card.gearScore ?? card.itemLevel;
   const pct = hpCur !== null && hpMax ? Math.min(1, hpCur / hpMax) : null;
   return (
     <div className="flex items-center gap-2">
@@ -80,9 +82,22 @@ function Head({ enemy, showHp }: { enemy: EnemySnapshot; showHp: boolean }) {
           <span className="on-game min-w-0 truncate text-[13px] leading-tight font-bold" style={{ color: CLASS_VAR(card.className) }}>
             {card.name}
           </span>
-          {card.combatPower !== null && <span className="on-game num shrink-0 text-[10.5px] font-semibold text-ink-dim">{Math.round(card.combatPower / 1000)}K CP</span>}
           {showHp && pct !== null && <span className="on-game num ml-auto shrink-0 text-[12px] font-bold text-ink">{hpCur === 0 ? 'nie żyje' : `${Math.max(1, Math.round(pct * 100))}%`}</span>}
         </span>
+        {showPower && (gear !== null || card.combatPower !== null) && (
+          <span className="on-game num flex gap-3 text-[11.5px] leading-tight font-bold text-ink">
+            {gear !== null && (
+              <span>
+                <span className="font-semibold text-ink-dim">GS</span> {grouped(gear)}
+              </span>
+            )}
+            {card.combatPower !== null && (
+              <span>
+                <span className="font-semibold text-ink-dim">CP</span> {compact(card.combatPower)}
+              </span>
+            )}
+          </span>
+        )}
         {showHp && pct !== null && (
           <span className="block h-1.5 overflow-hidden rounded-full bg-black/50" aria-hidden="true">
             <span className="block h-full rounded-full bg-bad" style={{ width: `${pct * 100}%` }} />
@@ -93,7 +108,7 @@ function Head({ enemy, showHp }: { enemy: EnemySnapshot; showHp: boolean }) {
   );
 }
 
-export function EnemyFloater({ snap }: { snap: OverlaySnapshot }) {
+export function TargetFloater({ snap }: { snap: OverlaySnapshot }) {
   const preview = useContext(PreviewContext);
   const cfg = snap.settings.enemy;
   const editMode = !preview && (snap.editMode || snap.altMode);
@@ -103,13 +118,13 @@ export function EnemyFloater({ snap }: { snap: OverlaySnapshot }) {
   const cooldowns = cfg.showCooldowns ? (enemy?.cooldowns ?? []).filter((c) => c.totalMs >= cfg.minCooldownSec * 1000 && !cfg.hiddenSkills.includes(skillBase(c.skill))) : [];
   const uses = cfg.showUses ? (enemy?.uses ?? []).filter((u) => !cfg.hiddenSkills.includes(skillBase(u.skill))).slice(0, 8) : [];
   return (
-    <Panel id="enemy" title="Skille przeciwnika" layout={snap.settings.panels.enemy} editMode={editMode} bare>
+    <Panel id="target" title="Cel" layout={snap.settings.panels.target} editMode={editMode} bare>
       <div className="flex flex-col gap-2 p-1.5">
         {!enemy ? (
-          <p className="on-game m-0 text-[11px] text-ink-dim">Zaznacz gracza albo zacznij z nim walkę, a zobaczysz jego bufy i użyte skille.</p>
+          <p className="on-game m-0 text-[11px] text-ink-dim">Zaznacz gracza albo zacznij z nim walkę, a zobaczysz jego GS, CP, bufy i użyte skille.</p>
         ) : (
           <>
-            <Head enemy={enemy} showHp={cfg.showHp} />
+            <Head enemy={enemy} showHp={cfg.showHp} showPower={cfg.showPower} />
             {own.length > 0 && (
               <Row label="Aktywne">
                 <EffectTiles list={own} cfg={cfg} />

@@ -144,6 +144,11 @@ export class HistoryStore {
     this.dirty = true;
   }
 
+  /** Every saved boss fight, oldest first. */
+  encounters(): EncounterRecord[] {
+    return this.runs.flatMap((r) => r.encounters);
+  }
+
   private summarize(rec: EncounterRecord): EncounterSummary {
     const top = rec.rows[0];
     return {
@@ -217,7 +222,7 @@ export class HistoryStore {
         encounters: r.encounters.map((e) => this.summarize(e)).reverse(),
       }))
       .reverse();
-    return { daily, kills, runs, pvp: this.pvp.map((e) => this.summarize(e)).reverse(), names, rivals };
+    return { daily, kills, runs, pvp: this.pvp.map((e) => this.summarize(e)).reverse(), names, rivals, training: [] };
   }
 
   encounter(id: string): EncounterRecord | null {
