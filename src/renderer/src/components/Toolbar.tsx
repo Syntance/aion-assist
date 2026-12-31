@@ -291,7 +291,7 @@ export function Toolbar({
         <Icon d={ICON_HIDE} />
       </ToolButton>
       <ToolButton
-        label="Wyzeruj DPS i PvP"
+        label="Wyzeruj DPS i starcie PvP"
         onClick={() => {
           api.resetMeter();
           api.resetPvp();

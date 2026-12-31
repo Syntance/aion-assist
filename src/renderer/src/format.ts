@@ -19,7 +19,9 @@ export function percent(share: number): string {
 
 export function clock(ms: number): string {
   const total = Math.floor(ms / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const minutes = Math.floor(total / 60);
+  return minutes < 60 ? `${minutes}:${two(total % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(total % 60)}`;
 }
 
 /** Time to kill (or to break the stagger): seconds up to a minute, then minutes and seconds ("2 min 05 s"). */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, type EngineStore } from '../src/core/engine/engine';
 import { FlightGauge } from '../src/core/engine/flight';
-import { PvpSession } from '../src/core/engine/pvpSession';
+import { Battlefield } from '../src/core/engine/battlefield';
+import { addKill, addTrade, newSession, sessionView } from '../src/core/engine/pvpSession';
 import { TrainingRuns } from '../src/core/engine/training';
 import { characterKey, PacketDecoder } from '../src/core/protocol/decoders';
 import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
@@ -13,6 +14,7 @@ import { customNext, customProblem, customText } from '../src/shared/customTimer
 import { moveKey, savedOrder, timerKeys, timerName } from '../src/shared/timerOrder';
 import { dueNotices, eventTime, siegeDelay } from '../src/shared/schedule';
 import { DEFAULT_SETTINGS, DEFAULT_TIMERS, type CustomTimer, type TrainingRun } from '../src/shared/types';
+import { clock } from '../src/renderer/src/format';
 import { change } from '../src/renderer/src/components/training';
 import { countdown, timerRows } from '../src/renderer/src/components/timers';
 import { W } from './helpers';
@@ -92,27 +94,76 @@ describe('gauges, map and score packets', () => {
 });
 
 describe('PvP session', () => {
-  it('counts both ways and starts over with the first trade on another map', () => {
-    const s = new PvpSession();
-    expect(s.view(T0)).toBeNull();
-    s.map(1);
-    s.abyssPoints(100);
-    s.trade(1000, 0, T0);
-    s.trade(3000, 500, T0 + 4000);
-    s.kill(T0 + 4000);
-    s.kill(T0 + 4100);
-    s.abyssPoints(350);
-    expect(s.view(T0 + 5000)).toMatchObject({ dealt: 4000, taken: 500, dps: 1000, kills: 2, streak: 2, apGained: 250 });
-    s.death('Foe', T0 + 6000);
-    expect(s.view(T0 + 6000)).toMatchObject({ deaths: 1, streak: 0, lastKiller: 'Foe' });
-    s.map(2);
-    expect(s.view(T0 + 7000)).toMatchObject({ dealt: 4000, apGained: 0 });
-    s.trade(10, 0, T0 + 8000);
-    expect(s.view(T0 + 8000)).toMatchObject({ dealt: 10, kills: 0, deaths: 0 });
+  it('counts both ways and the time spent fighting', () => {
+    const s = newSession(T0);
+    addTrade(s, 1000, 0, T0);
+    addTrade(s, 3000, 500, T0 + 4000);
+    addKill(s, 'kill', 'Me');
+    addKill(s, 'kill', 'Me');
+    addKill(s, 'assist', 'Ken');
+    expect(sessionView(s)).toMatchObject({ startedAt: T0, dealt: 4000, taken: 500, dps: 1000, kills: 2, assists: 1, streak: 2, durationMs: 4000 });
+    addKill(s, 'death', 'Foe');
+    // two hours later: the pause is not fighting time
+    addTrade(s, 6000, 0, T0 + 7_200_000);
+    expect(sessionView(s)).toMatchObject({ dealt: 10_000, deaths: 1, streak: 0, lastKiller: 'Foe', durationMs: 14_000 });
+  });
+
+  it('only ends with its own reset button', () => {
+    const store: EngineStore = { rivals: {}, daily: {} };
+    const start = (): Engine => new Engine({ store, fightIdleMs: () => 8000 });
+    const self = (e: Engine, name: string, id: number, now: number): void => e.apply({ t: 'self', id, name, server: 1318, classCode: 17, level: 45 }, now);
+    const hit = (e: Engine, actor: number, now: number): void => {
+      for (const ev of decode(playerRecord(5000, 'Testowy'))) e.apply(ev, now);
+      e.apply({ t: 'damage', actor, target: 5000, skill: 13_350_000, amount: 1000, crit: false, back: false, dot: false }, now);
+    };
+    const dealt = (e: Engine, now: number) => e.pvpSnapshot(now).session?.dealt;
+    const e = start();
+    self(e, 'Me', 9020, T0);
+    e.apply({ t: 'mapLoad', mapId: 22 }, T0);
+    expect(e.pvpSnapshot(T0).session).toBeNull();
+    hit(e, 9020, T0 + 1000);
+    // another map, another character, the bar's reset
+    e.apply({ t: 'mapLoad', mapId: 20 }, T0 + 20_000);
+    self(e, 'Me', 9021, T0 + 20_000);
+    hit(e, 9021, T0 + 30_000);
+    expect(dealt(e, T0 + 30_000)).toBe(2000);
+    self(e, 'Other', 9022, T0 + 60_000);
+    hit(e, 9022, T0 + 61_000);
+    e.resetPvp();
+    expect(dealt(e, T0 + 62_000)).toBe(3000);
+    // a restart on what was saved, and the next day
+    const again = start();
+    const tomorrow = T0 + 86_400_000;
+    self(again, 'Me', 9023, tomorrow);
+    hit(again, 9023, tomorrow);
+    expect(dealt(again, tomorrow)).toBe(4000);
+    // its own button: zeros stay on screen
+    again.resetPvpSession(tomorrow + 1000);
+    expect(again.pvpSnapshot(tomorrow + 1000)).toMatchObject({ theirs: [], session: { startedAt: tomorrow + 1000, dealt: 0, durationMs: 0, lastKiller: null } });
+    hit(again, 9023, tomorrow + 60_000);
+    expect(dealt(again, tomorrow + 60_000)).toBe(1000);
+  });
+
+  it('adds up the Abyss Points of one character', () => {
+    const store: EngineStore = { rivals: {}, daily: {} };
+    const e = new Engine({ store, fightIdleMs: () => 8000 });
+    const ap = (points: number): void => e.apply({ t: 'abyssPoints', points, limit: 1_000_000 }, T0);
+    e.apply({ t: 'self', id: 9020, name: 'Me', server: 1318, classCode: 17, level: 45 }, T0);
+    ap(100);
+    ap(350);
+    ap(0); // the weekly reset
+    ap(50);
+    e.apply({ t: 'self', id: 9021, name: 'Other', server: 1318, classCode: 17, level: 45 }, T0);
+    ap(9000);
+    expect(e.pvpSnapshot(T0).session?.apGained).toBe(300);
+  });
+
+  it('writes long sessions with hours', () => {
+    expect([clock(13_000), clock(3_599_000), clock(3_600_000), clock(7_503_000)]).toEqual(['0:13', '59:59', '1:00:00', '2:05:03']);
   });
 
   it('sorts the scores and marks your own', () => {
-    const s = new PvpSession();
+    const s = new Battlefield();
     s.character(5, 'Kaamq', 'sorcerer');
     s.map(9);
     const zero = { kills: 0, deaths: 0, assists: 0 };

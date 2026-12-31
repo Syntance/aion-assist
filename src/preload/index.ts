@@ -15,6 +15,7 @@ const api: OverlayApi = {
   updatePanel: (patch) => ipcRenderer.send(IPC.updatePanel, patch),
   resetMeter: () => ipcRenderer.send(IPC.resetMeter),
   resetPvp: () => ipcRenderer.send(IPC.resetPvp),
+  resetPvpSession: () => ipcRenderer.send(IPC.resetPvpSession),
   exitEditMode: () => ipcRenderer.send(IPC.exitEdit),
   setMouseCapture: (on) => ipcRenderer.send(IPC.mouseCapture, on),
   setHitRects: (rects) => ipcRenderer.send(IPC.hitRects, rects),

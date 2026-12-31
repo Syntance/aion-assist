@@ -1,10 +1,10 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { OverlaySnapshot } from '@shared/types';
 import { clock, compact, grouped } from '../format';
 import { Panel, PreviewContext } from './Panel';
 import { PvpFight } from './pvpFight';
 
-/** The PvP outing at a glance: K/D/A, damage both ways, Abyss Points and the current player fight. */
+/** Your PvP session at a glance: K/D/A, damage both ways, Abyss Points and the current player fight. */
 
 function Count({ value, label, tone }: { value: number; label: string; tone: string }) {
   return (
@@ -15,28 +15,59 @@ function Count({ value, label, tone }: { value: number; label: string; tone: str
   );
 }
 
-/** Today's K/D/A (saved with the day) and the way to the saved player fights. */
+const footerButton = 'flex h-6 items-center gap-1.5 rounded-[6px] px-2 font-semibold ring-1 transition-[background-color,color] duration-150';
+const footerIdle = 'bg-row text-ink-dim ring-line hover:text-ink';
+
+/** Today's K/D/A (saved with the day), the session's reset and the way to the saved player fights. */
 function SessionFooter({ snap, historyOpen, onHistory }: { snap: OverlaySnapshot; historyOpen: boolean; onHistory?: () => void }) {
+  const [asking, setAsking] = useState(false);
   const { kills, deaths, assists } = snap.pvp;
+  if (asking) {
+    return (
+      <footer key="ask" className="mt-auto flex items-center justify-between gap-2 border-t border-line bg-panel-head px-2.5 py-1.5 text-[11px] text-ink" role="group" aria-label="Zerowanie sesji">
+        <span className="font-semibold">Wyzerować sesję?</span>
+        <span className="flex gap-1">
+          <button
+            type="button"
+            className={`${footerButton} bg-bad/20 text-bad ring-bad/60 hover:bg-bad/30`}
+            onClick={() => {
+              window.overlay.resetPvpSession();
+              setAsking(false);
+            }}
+          >
+            Wyzeruj
+          </button>
+          <button type="button" autoFocus className={`${footerButton} ${footerIdle}`} onClick={() => setAsking(false)}>
+            Nie
+          </button>
+        </span>
+      </footer>
+    );
+  }
   return (
-    <footer className="mt-auto flex items-center justify-between gap-2 border-t border-line bg-panel-head px-2.5 py-1.5 text-[11px] text-ink-dim">
-      <span className="num whitespace-nowrap" title="Zabójstwa / zgony / asysty dzisiaj">
-        Dziś <b className="font-semibold text-good">{kills}</b> / <b className="font-semibold text-bad">{deaths}</b> / <b className="font-semibold text-ink">{assists}</b>
+    <footer key="idle" className="mt-auto flex items-center justify-between gap-1.5 border-t border-line bg-panel-head px-2.5 py-1.5 text-[11px] text-ink-dim">
+      <span className="num min-w-0 truncate whitespace-nowrap" title="Zabójstwa / zgony / asysty dzisiaj">
+        Dziś <b className="font-semibold text-good">{kills}</b>/<b className="font-semibold text-bad">{deaths}</b>/<b className="font-semibold text-ink">{assists}</b>
       </span>
-      <button
-        type="button"
-        aria-pressed={historyOpen}
-        title="Historia PvP"
-        onClick={onHistory}
-        className={`flex h-6 items-center gap-1.5 rounded-[6px] px-2 font-semibold ring-1 transition-[background-color,color] duration-150 ${
-          historyOpen ? 'bg-accent/25 text-accent ring-accent/60' : 'bg-row text-ink-dim ring-line hover:text-ink'
-        }`}
-      >
-        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3M8 5v3.2l2.2 1.3" />
-        </svg>
-        Historia
-      </button>
+      <span className="flex shrink-0 gap-1">
+        {snap.pvp.session && (
+          <button type="button" title="Zaczyna sesję od zera" onClick={() => setAsking(true)} className={`${footerButton} ${footerIdle}`}>
+            Wyzeruj
+          </button>
+        )}
+        <button
+          type="button"
+          aria-pressed={historyOpen}
+          title="Historia PvP"
+          onClick={onHistory}
+          className={`${footerButton} ${historyOpen ? 'bg-accent/25 text-accent ring-accent/60' : footerIdle}`}
+        >
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3M8 5v3.2l2.2 1.3" />
+          </svg>
+          Historia
+        </button>
+      </span>
     </footer>
   );
 }
@@ -59,7 +90,7 @@ export function PvpSessionFloater({
   if (!s && !editMode && !preview) return null;
   const all = (s?.dealt ?? 0) + (s?.taken ?? 0);
   return (
-    <Panel id="pvpSession" title="Sesja PvP" layout={snap.settings.panels.pvpSession} editMode={editMode} aside={s && s.durationMs > 0 && <span className="num">{clock(s.durationMs)}</span>}>
+    <Panel id="pvpSession" title="Sesja PvP" layout={snap.settings.panels.pvpSession} editMode={editMode} aside={s && s.durationMs > 0 && <span className="num" title={`Czas walki z graczami od ${new Date(s.startedAt).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' })}`}>{clock(s.durationMs)}</span>}>
       {!s ? (
         <p className="m-0 p-2.5 text-[11px] text-ink-mute">Zacznie się od pierwszej wymiany ciosów z graczem.</p>
       ) : (
@@ -92,7 +123,7 @@ export function PvpSessionFloater({
           <PvpFight snap={snap} onDetail={onDetail} />
           {cfg.showAp && s.apGained > 0 && (
             <p className="num m-0 text-[12px] font-bold text-ink">
-              +{grouped(s.apGained)} <span className="font-semibold text-ink-dim">Abyss Points na tej mapie</span>
+              +{grouped(s.apGained)} <span className="font-semibold text-ink-dim">Abyss Points</span>
             </p>
           )}
         </div>

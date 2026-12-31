@@ -304,6 +304,7 @@ function sampleEnemy(left: (total: number, offset?: number) => number): EnemySna
 }
 
 const sampleSession: PvpSessionView = {
+  startedAt: Date.UTC(2026, 11, 31, 19),
   durationMs: 492_000,
   dealt: 214_300,
   taken: 131_800,

@@ -762,7 +762,7 @@ function main(): void {
         { label: `Ukryj wszystkie okna (${acceleratorLabel(settings().hotkeys.hideAll)})`, type: 'checkbox', checked: overlayMode === 'hide', click: () => toggleHideAll() },
         { type: 'separator' },
         { label: 'Wyzeruj licznik DPS', click: () => engine.resetMeter() },
-        { label: 'Wyzeruj sesję PvP', click: () => engine.resetPvp() },
+        { label: 'Wyzeruj sesję PvP', click: () => engine.resetPvpSession(Date.now()) },
         { type: 'separator' },
         { label: 'Zakończ', click: () => app.quit() },
       ]),
@@ -838,6 +838,7 @@ function main(): void {
   });
   ipcMain.on(IPC.resetMeter, () => engine.resetMeter());
   ipcMain.on(IPC.resetPvp, () => engine.resetPvp());
+  ipcMain.on(IPC.resetPvpSession, () => engine.resetPvpSession(Date.now()));
   ipcMain.on(IPC.exitEdit, () => setEditMode(false));
   // Rectangles that catch clicks (reported by the renderer) and drag capture
   ipcMain.on(IPC.setWindowsOpen, (_e, open: unknown) => {

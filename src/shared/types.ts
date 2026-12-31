@@ -1282,7 +1282,10 @@ export interface PvpScore {
   assists: number;
 }
 
+/** Your PvP since you last reset the session. */
 export interface PvpSessionView {
+  startedAt: number;
+  /** Time spent trading blows. */
   durationMs: number;
   dealt: number;
   taken: number;
@@ -1294,7 +1297,7 @@ export interface PvpSessionView {
   /** Kills in a row since your last death. */
   streak: number;
   lastKiller: string | null;
-  /** Abyss Points gained on this map. */
+  /** Abyss Points gained in the session. */
   apGained: number;
 }
 
@@ -1320,12 +1323,13 @@ export interface FlightView {
 }
 
 export interface PvpSnapshot {
-  /** This PvP outing; null = none yet. */
+  /** null = no PvP yet. */
   session: PvpSessionView | null;
   /** Today's kills, deaths and assists with names, newest first. */
   feed: KillEntry[];
   active: boolean;
   durationMs: number;
+  /** Today's, whatever the session. */
   kills: number;
   deaths: number;
   assists: number;
@@ -1413,6 +1417,8 @@ export interface OverlayApi {
   updatePanel(patch: PanelPatch): void;
   resetMeter(): void;
   resetPvp(): void;
+  /** Starts the PvP session over. */
+  resetPvpSession(): void;
   exitEditMode(): void;
   /** Keep the mouse captured (during a drag) even if the pointer leaves its rectangle. */
   setMouseCapture(on: boolean): void;

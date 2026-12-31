@@ -6,6 +6,7 @@ export const IPC = {
   updatePanel: 'overlay:update-panel',
   resetMeter: 'overlay:reset-meter',
   resetPvp: 'overlay:reset-pvp',
+  resetPvpSession: 'overlay:reset-pvp-session',
   exitEdit: 'overlay:exit-edit',
   mouseCapture: 'overlay:mouse-capture',
   hitRects: 'overlay:hit-rects',

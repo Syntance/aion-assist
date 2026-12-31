@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { newSession } from '../src/core/engine/pvpSession';
 import { Store, salvageSettings } from '../src/main/store';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
 
@@ -34,6 +35,26 @@ describe('settings persistence', () => {
       store.saveIfChanged();
       expect(JSON.parse(readFileSync(join(dir, 'aion-assist.json'), 'utf8')).settings.petsRows).toBe(6);
       expect(new Store(dir).data.settings.petsRows).toBe(6); // a restart reads it back
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the PvP session over a restart, and drops only it when it is broken', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aion-store-'));
+    try {
+      const store = new Store(dir);
+      expect(store.data.pvpSession).toBeUndefined();
+      const session = { ...newSession(1000), dealt: 500, kills: 3 };
+      store.data.pvpSession = session;
+      store.data.settings.petsRows = 4;
+      store.save();
+      expect(new Store(dir).data.pvpSession).toEqual(session);
+      const file = join(dir, 'aion-assist.json');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), pvpSession: { dealt: 'x' } }), 'utf8');
+      const again = new Store(dir);
+      expect(again.data.pvpSession).toBeUndefined();
+      expect(again.data.settings.petsRows).toBe(4);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

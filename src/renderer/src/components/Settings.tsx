@@ -1171,8 +1171,8 @@ function Behavior({ snap, part }: { snap: OverlaySnapshot; part: 'visibility' | 
             Wyzeruj
           </button>
         </Row>
-        <Row title="Wyzeruj PvP" hint="Czyści sesję i bieżące starcie w oknie Sesja PvP. Zapisana historia zostaje.">
-          <button type="button" className={button} onClick={() => api.resetPvp()}>
+        <Row title="Wyzeruj sesję PvP" hint="Zaczyna sesję od zera, razem z bieżącym starciem. Licznik „Dziś” i zapisana historia zostają.">
+          <button type="button" className={button} onClick={() => api.resetPvpSession()}>
             Wyzeruj
           </button>
         </Row>

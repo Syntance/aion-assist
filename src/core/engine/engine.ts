@@ -7,7 +7,8 @@ import { baseSkill, buffSkill, EffectTracker, isPressRecord } from './effects';
 import { FlightGauge } from './flight';
 import { FoeSkills } from './foeSkills';
 import { characterKey } from '../protocol/decoders';
-import { PvpSession } from './pvpSession';
+import { Battlefield } from './battlefield';
+import { addKill, addTrade, newSession, sessionView, type PvpSessionRecord } from './pvpSession';
 import { TrainingRuns } from './training';
 import {
   classFromCode,
@@ -81,6 +82,8 @@ export interface DailyRecord {
 export interface EngineStore {
   rivals: Record<string, RivalRecord>;
   daily: Record<string, DailyRecord>;
+  /** The PvP session, until you reset it; missing = no PvP yet. */
+  pvpSession?: PvpSessionRecord | undefined;
   /** Who killed whom (only kills involving you), oldest first, capped; saved with the other statistics. */
   killLog?: KillEntry[];
   /** Last known Odyle energy per character (the game only sends it at login and when it changes). */
@@ -621,7 +624,9 @@ export class Engine {
   /** Your max HP: the last one the game reported (kept across zones and restarts), never lowered by a partial HP frame. */
   private selfMaxHp = 0;
   private selfCharId: number | null = null;
-  private readonly session = new PvpSession();
+  private readonly battlefield = new Battlefield();
+  /** The weekly Abyss Points counter as last read, and whose. */
+  private apSeen: { name: string | null; points: number } | null = null;
   private readonly flight = new FlightGauge();
   private odyleNow: { basic: number; charged: number; at: number } | null = null;
 
@@ -699,7 +704,7 @@ export class Engine {
         if (ev.flight) this.flight.update(ev.flight.fp, ev.flight.maxFp, ev.flight.costCut, now);
         if (ev.charId !== undefined) {
           this.selfCharId = ev.charId;
-          this.session.character(ev.charId, ev.name ?? SELF_FALLBACK_NAME, classFromCode(ev.classCode));
+          this.battlefield.character(ev.charId, ev.name ?? SELF_FALLBACK_NAME, classFromCode(ev.classCode));
         }
         if (ev.name) {
           this.selfName = ev.name;
@@ -723,7 +728,7 @@ export class Engine {
         profile.server = ev.server ?? profile.server;
         profile.className = classFromCode(ev.classCode) ?? profile.className;
         profile.legion = ev.legion ?? profile.legion;
-        if (ev.charId !== undefined) this.session.character(ev.charId, ev.name, profile.className);
+        if (ev.charId !== undefined) this.battlefield.character(ev.charId, ev.name, profile.className);
         this.applyState(ev.id, ev.state, now);
         // ev.gearScore is NOT used: compared with the game it is another stat (Aeryn: 3783 in
         // the record vs 2873 in game). The game's own GS and CP are in ev.power.
@@ -752,7 +757,7 @@ export class Engine {
         break;
       }
       case 'arenaScore':
-        if (this.session.score(ev.scores, now)) this.saveBattle();
+        if (this.battlefield.score(ev.scores, now)) this.saveBattle();
         break;
       case 'partyList': {
         // the party finder list carries your own party before its roster comes (other meters fill their lobby from it):
@@ -799,7 +804,7 @@ export class Engine {
           const profile = this.profile(m.name);
           profile.server = m.server;
           profile.className = classFromCode(m.classCode) ?? profile.className;
-          this.session.character(characterKey(m.server, m.characterId), m.name, profile.className);
+          this.battlefield.character(characterKey(m.server, m.characterId), m.name, profile.className);
           profile.level = m.level;
           profile.gearScore = m.gearScore ?? profile.gearScore;
           profile.combatPower = m.combatPower ?? profile.combatPower;
@@ -958,7 +963,7 @@ export class Engine {
         this.lastMapLoad = now;
         this.mapId = ev.mapId;
         this.saveBattle(); // names that came after the last score
-        this.session.map(ev.mapId);
+        this.battlefield.map(ev.mapId);
         // A dungeon reloads its map after a wipe and between bosses: that is still the same run, so the
         // death count carries on. Only a different map, or a long gap, starts a new run.
         if (this.runMapId !== ev.mapId || idleBefore > RUN_GAP_MS) this.startRun(now);
@@ -1095,13 +1100,19 @@ export class Engine {
   }
 
   private saveBattle(): void {
-    const battle = this.session.battleRecord(this.selfCharId);
+    const battle = this.battlefield.battleRecord(this.selfCharId);
     if (battle) this.opts.onBattle?.(battle);
   }
 
-  /** Clears the current player fight and the session. Today's K/D/A is kept: it only starts over on a new day. */
+  /** Starts the PvP session over, with the fight that is on. Today's K/D/A and the history are kept. */
+  resetPvpSession(now: number): void {
+    this.opts.store.pvpSession = newSession(now);
+    this.dirty = true;
+    this.resetPvp();
+  }
+
+  /** Clears the current player fight; the session goes on. */
   resetPvp(): void {
-    this.session.reset();
     this.pvpMine = null;
     this.pvpTheirs = null;
     this.duels.clear();
@@ -1142,7 +1153,7 @@ export class Engine {
       const theirs = this.pvpTheirs;
       if (targetId === this.selfId && mine && theirs && now - Math.max(mine.last, theirs.last) <= this.pvpIdleMs()) {
         theirs.add(UNKNOWN_SOURCE, amount, crit, now, info);
-        this.session.trade(0, amount, now);
+        addTrade(this.session(now), 0, amount, now);
         this.duel(UNKNOWN_SOURCE, -1, now).taken += amount; // shown as a share of your HP like the named opponents
       }
       return;
@@ -1215,7 +1226,7 @@ export class Engine {
       (this.pvpTheirs as Fight).touch(target); // the opponent shows up (and is saved) even if they never hit back
       if (actorId === this.selfId) {
         this.touchDuel(this.duel(foe, foeId, now), now).dealt += amount;
-        this.session.trade(amount, 0, now);
+        addTrade(this.session(now), amount, 0, now);
         this.rival(target, now).dealt += amount;
         this.target = { id: foeId, name: target, source: 'attacked', at: now };
         this.lookup(this.profile(target));
@@ -1224,7 +1235,7 @@ export class Engine {
       (this.pvpTheirs as Fight).add(actor, amount, crit, now, info);
       if (targetId === this.selfId) {
         this.touchDuel(this.duel(foe, foeId, now), now).taken += amount;
-        this.session.trade(0, amount, now);
+        addTrade(this.session(now), 0, amount, now);
         this.rival(actor, now).taken += amount;
         if (!this.target || this.target.source === 'attackedBy' || now - this.target.at > TARGET_HOLD_MS) {
           this.target = { id: foeId, name: actor, source: 'attackedBy', at: now };
@@ -1281,7 +1292,9 @@ export class Engine {
   }
 
   private onAbyssPoints(points: number, limit: number, now: number): void {
-    this.session.abyssPoints(points);
+    const before = this.apSeen;
+    if (before && before.name === this.selfName && points > before.points) this.session(now).apGained += points - before.points;
+    this.apSeen = { name: this.selfName, points };
     const day = this.day(now);
     if (day.apStart === null || day.apLast === null) {
       day.apStart = points;
@@ -1357,9 +1370,7 @@ export class Engine {
   private logKill(entry: KillEntry): void {
     const log = (this.opts.store.killLog ??= []);
     log.push(entry);
-    if (entry.kind === 'kill') this.session.kill(entry.at);
-    else if (entry.kind === 'assist') this.session.assist(entry.at);
-    else this.session.death(entry.killer, entry.at);
+    addKill(this.session(entry.at), entry.kind, entry.killer);
     if (log.length > KILL_LOG_MAX) log.splice(0, log.length - KILL_LOG_MAX);
     this.markDuel(entry);
     this.dirty = true;
@@ -1375,6 +1386,10 @@ export class Engine {
       d.deaths++;
       d.selfHp = 0;
     } else d.assists++;
+  }
+
+  private session(now: number): PvpSessionRecord {
+    return (this.opts.store.pvpSession ??= newSession(now));
   }
 
   private day(now: number): DailyRecord {
@@ -1768,10 +1783,11 @@ export class Engine {
 
   pvpSnapshot(now: number): PvpSnapshot {
     // K/D/A of today, saved with the daily statistics: survives restarts and starts over on a new day
-    const today = this.opts.store.daily[dayKey(now)] ?? emptyDaily();
     const todayKey = dayKey(now);
+    const today = this.opts.store.daily[todayKey] ?? emptyDaily();
+    const session = this.opts.store.pvpSession;
     const feed = (this.opts.store.killLog ?? []).filter((k) => dayKey(k.at) === todayKey).slice(-PVP_FEED_SHOWN).reverse();
-    const base = { session: this.session.view(now), kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
+    const base = { session: session ? sessionView(session) : null, kills: today.kills, deaths: today.deaths, assists: today.assists, feed };
     const mine = this.pvpMine;
     const theirs = this.pvpTheirs;
     if (!mine || !theirs) {

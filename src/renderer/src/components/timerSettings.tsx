@@ -213,6 +213,7 @@ export function PvpSessionSection({ snap }: { snap: OverlaySnapshot }) {
   const set = (patch: Partial<PvpSessionSettings>): void => window.overlay.updateSettings({ pvpSession: { ...cfg, ...patch } });
   return (
     <Section title="Sesja PvP">
+      <p className="m-0 mb-1 max-w-[62ch] text-[12px] leading-relaxed text-ink-dim">Sesja nie zeruje się sama: liczy się dalej po zmianie mapy, postaci, następnego dnia i po restarcie aplikacji. Od zera zaczyna się po kliknięciu „Wyzeruj” na dole okna.</p>
       <Row title="Zadane i otrzymane" hint="Pasek obrażeń, DPS i kto ostatnio cię zabił.">
         <Switch label="Sesja PvP: obrażenia" checked={cfg.showDamage} onChange={(v) => set({ showDamage: v })} />
       </Row>

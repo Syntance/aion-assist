@@ -26,6 +26,20 @@ const dailySchema = z.object({
   assists: z.number(),
 });
 
+const pvpSessionRecordSchema = z.object({
+  startedAt: z.number(),
+  dealt: z.number(),
+  taken: z.number(),
+  activeMs: z.number(),
+  lastAt: z.number().nullable(),
+  kills: z.number(),
+  deaths: z.number(),
+  assists: z.number(),
+  streak: z.number(),
+  lastKiller: z.string().nullable(),
+  apGained: z.number(),
+});
+
 const killSchema = z.object({
   at: z.number(),
   kind: z.enum(['kill', 'death', 'assist']),
@@ -96,6 +110,7 @@ const fileSchema = z.object({
   settings: z.unknown().transform((v) => salvageSettings(v)),
   rivals: z.record(z.string(), rivalSchema).catch({}),
   daily: z.record(z.string(), dailySchema).catch({}),
+  pvpSession: pvpSessionRecordSchema.optional().catch(undefined),
   killLog: z.array(killSchema).catch([]),
   odyle: z.record(z.string(), z.object({ basic: z.number(), charged: z.number(), at: z.number() })).catch({}),
   maxHp: z.record(z.string(), z.number()).catch({}),
