@@ -3,7 +3,6 @@ import { IPC } from '@shared/ipc';
 import type { OverlayApi, OverlaySnapshot } from '@shared/types';
 import { DAEVANION_IPC } from '@shared/daevanion/ipc';
 import type { DaevanionApi } from '@shared/daevanion/api';
-import type { GuideView, ScanResult } from '@shared/daevanion/guide';
 
 const api: OverlayApi = {
   onSnapshot(listener) {
@@ -48,21 +47,9 @@ contextBridge.exposeInMainWorld('overlay', api);
 
 const daevanion: DaevanionApi = {
   open: () => ipcRenderer.send(DAEVANION_IPC.open),
-  setGuide: (guide) => ipcRenderer.send(DAEVANION_IPC.setGuide, guide),
-  adjust: (change) => ipcRenderer.send(DAEVANION_IPC.adjust, change),
-  onGuide(listener) {
-    const handler = (_e: unknown, view: GuideView): void => listener(view);
-    ipcRenderer.on(DAEVANION_IPC.guide, handler);
-    void ipcRenderer.invoke(DAEVANION_IPC.current).then((view: GuideView) => listener(view));
-    return () => ipcRenderer.removeListener(DAEVANION_IPC.guide, handler);
-  },
   context: () => ipcRenderer.invoke(DAEVANION_IPC.context),
-  scan: () => ipcRenderer.send(DAEVANION_IPC.scan),
-  onScanned(listener) {
-    const handler = (_e: unknown, result: ScanResult): void => listener(result);
-    ipcRenderer.on(DAEVANION_IPC.scanned, handler);
-    return () => ipcRenderer.removeListener(DAEVANION_IPC.scanned, handler);
-  },
+  player: () => ipcRenderer.invoke(DAEVANION_IPC.player),
+  scan: (request) => ipcRenderer.invoke(DAEVANION_IPC.scan, request),
 };
 
 contextBridge.exposeInMainWorld('daevanion', daevanion);

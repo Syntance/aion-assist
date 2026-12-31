@@ -4,14 +4,15 @@ import { classFromCode, type Settings } from '@shared/types';
 
 /**
  * Character lookup on the official AION 2 site (the same public JSON the character
- * page itself loads). Read-only GETs, no login, throttled to one request per second and
- * cached, so the traffic looks like a person opening a few character pages.
+ * page itself loads). Read-only GETs, no login, one character at a time with a pause in between,
+ * and cached. Daevanion boards are only read when the player clicks for them, one after another.
  * Can be switched off entirely in settings ("armoryLookup").
  */
 
 const SEARCH_URL = 'https://api-search.plaync.com/aion2global/search/v2/character';
 const INFO_URL = 'https://aion2.plaync.com/api/character/info';
 const EQUIPMENT_URL = 'https://aion2.plaync.com/api/character/equipment';
+const DAEVANION_URL = 'https://aion2.plaync.com/api/character/daevanion/detail';
 const TIMEOUT_MS = 10_000;
 const SPACING_MS = 1_000;
 const CACHE_MS = 30 * 60_000;
@@ -158,6 +159,45 @@ async function fetchCharacter(job: Job): Promise<Outcome> {
   };
 }
 
+const boardListSchema = z.object({
+  daevanion: z.object({ boardList: z.array(z.object({ id: z.coerce.number().int(), openNodeCount: numberish })) }),
+});
+const boardDetailSchema = z.object({
+  nodeList: z.array(z.object({ nodeId: z.coerce.number().int(), open: numberish })),
+});
+
+/** Unlocked glyphs per Daevanion board, as the character page shows them (glyph ids are the game's own). */
+export type CharacterBoards = { id: number; open: number[] }[];
+
+async function fetchBoards(job: { name: string; server: number | null; region: Settings['region'] }): Promise<CharacterBoards | 'notfound'> {
+  const hit = await findCharacter(job);
+  if (hit === 'notfound') return 'notfound';
+  const about = (base: string): URL => {
+    const url = new URL(base);
+    url.searchParams.set('region', job.region);
+    url.searchParams.set('lang', 'en-US');
+    url.searchParams.set('characterId', decodeURIComponent(hit.characterId));
+    url.searchParams.set('serverId', String(hit.serverId));
+    return url;
+  };
+  const raw = await getJson(about(INFO_URL));
+  if (raw === 'notfound') return 'notfound';
+  const out: CharacterBoards = [];
+  // one board after another, as when a person clicks through them on the page
+  for (const board of boardListSchema.parse(raw).daevanion.boardList) {
+    if (!board.openNodeCount) {
+      out.push({ id: board.id, open: [] });
+      continue;
+    }
+    const url = about(DAEVANION_URL);
+    url.searchParams.set('boardId', String(board.id));
+    const detail = await getJson(url);
+    if (detail === 'notfound') return 'notfound';
+    out.push({ id: board.id, open: boardDetailSchema.parse(detail).nodeList.filter((n) => n.open === 1).map((n) => n.nodeId) });
+  }
+  return out;
+}
+
 export class Armory {
   private readonly queue: (() => Promise<void>)[] = [];
   private readonly cache = new Map<string, { at: number; outcome: Outcome }>();
@@ -209,6 +249,23 @@ export class Armory {
       }
     });
     void this.drain();
+  }
+
+  /** The character's Daevanion boards as they are now (never cached: asked for by a click). */
+  boards(name: string, server: number | null, region: Settings['region']): Promise<CharacterBoards | 'notfound' | 'error' | 'busy'> {
+    if (this.queue.length >= MAX_QUEUE) return Promise.resolve('busy');
+    return new Promise((resolve) => {
+      // ahead of the background look-ups: someone is waiting for it
+      this.queue.unshift(async () => {
+        try {
+          resolve(await fetchBoards({ name, server, region }));
+        } catch (err) {
+          console.warn(`[armory] boards ${name}: ${(err as Error).message}`);
+          resolve('error');
+        }
+      });
+      void this.drain();
+    });
   }
 
   private async drain(): Promise<void> {

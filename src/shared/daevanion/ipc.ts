@@ -2,18 +2,10 @@
 export const DAEVANION_IPC = {
   /** Opens (or brings forward) the optimizer window. */
   open: 'daevanion:open',
-  /** Optimizer -> main: show this guide in game (null hides it). */
-  setGuide: 'daevanion:set-guide',
-  /** Overlay / optimizer -> main: nudge the guide (move, zoom, step, reset). */
-  adjust: 'daevanion:adjust',
-  /** Main -> windows: the guide as it is now, with the game area. */
-  guide: 'daevanion:guide',
-  /** Renderer -> main (invoke): the guide as it is now. */
-  current: 'daevanion:current',
-  /** Renderer -> main: the player's class (if known) for the optimizer's default. */
+  /** Renderer -> main (invoke): the player's class (if known) for the optimizer's default. */
   context: 'daevanion:context',
-  /** Overlay / optimizer -> main: read the unlocked glyphs from the screen under the guide. */
+  /** Optimizer -> main (invoke): all boards of the player's character, from the official character page. */
+  player: 'daevanion:player',
+  /** Optimizer -> main (invoke): read the unlocked glyphs of the board open in the game. */
   scan: 'daevanion:scan',
-  /** Main -> optimizer: what the reading found. */
-  scanned: 'daevanion:scanned',
 } as const;

@@ -2,14 +2,16 @@ import { z } from 'zod';
 import { CLASS_NAMES, type ClassName } from '../types';
 import type { DaevanionBoard, DaevanionRegion } from './boards';
 import { emptyScope, sharesPool, type DaevanionProfile } from './planner';
+import { pickSource, statOrder } from './readyBuilds';
 
 /**
- * Ready-made class builds: settings, not paths. A build only says which stats and skills matter most (Korean
- * effect names, as in data.json); the solver still works out the path for the player's points and owned glyphs.
+ * Stat orders per class for the player's own optimization: settings, not paths (ready paths are in readyBuilds.ts).
+ * A build only says which stats and skills matter most (Korean effect names, as in data.json); the solver works out
+ * the path for the player's points and owned glyphs.
  *
- * The orders come from public community guides (see SOURCES). No guide gives a separate PvE / PvP Daevanion order
- * per class, so the PvE / PvP split (which mode-only stats go right after the class stats and which go last) is our
- * reading of the board descriptions; builds with `uncertain` rest on a single source.
+ * Global follows what top players take (statOrder). KR / TW follows public community guides (see SOURCES): none gives a
+ * separate PvE / PvP order per class, so that split is our reading of the board descriptions; `uncertain` marks builds
+ * that rest on a single source.
  */
 
 export const BUILD_KINDS = ['pve', 'pvp'] as const;
@@ -142,13 +144,13 @@ const KR_EXTRA: Record<Role, { after: string; keys: string[] }> = {
 };
 
 function buildFor(region: DaevanionRegion, cls: ClassName, kind: BuildKind): ClassBuild {
+  // Global: the order of what top players really take. KR / TW has no such numbers, so it follows the guides.
+  if (region === 'global') return classBuildSchema.parse({ region, cls, kind, priority: statOrder(cls, kind), disabled: [], counts: {}, marks: {}, sources: [pickSource(cls).source], uncertain: false });
   const def = CLASSES[cls];
   const stats = [...def.stats];
-  if (region === 'kr') {
-    const extra = KR_EXTRA[def.role];
-    const at = stats.indexOf(extra.after);
-    stats.splice(at < 0 ? stats.length : at + 1, 0, ...extra.keys);
-  }
+  const extra = KR_EXTRA[def.role];
+  const at = stats.indexOf(extra.after);
+  stats.splice(at < 0 ? stats.length : at + 1, 0, ...extra.keys);
   const other: BuildKind = kind === 'pve' ? 'pvp' : 'pve';
   const priority = [...new Set([...def.skills, ...stats, ...MODE_STATS[kind][def.role], ...MODE_STATS[other][def.role]])];
   return classBuildSchema.parse({ region, cls, kind, priority, disabled: [], counts: {}, marks: {}, sources: def.sources, uncertain: def.uncertain ?? false });

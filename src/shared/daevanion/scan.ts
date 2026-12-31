@@ -1,6 +1,6 @@
 /**
- * Reading the Daevanion board from a screenshot of the game: the guide is already lined up on the glyphs, so every
- * glyph's square is known. Unlocked glyphs are lit and coloured, locked ones grey and dark; each square gets a
+ * Reading the Daevanion board from a screenshot of the game: findBoard finds the glyph grid near its usual place, so
+ * every glyph's square is known. Unlocked glyphs are lit and coloured, locked ones grey and dark; each square gets a
  * brightness × colour score and the scores split in two groups. Only glyphs that hang together from the start
  * glyph count (a lone bright square is noise, the board is always unlocked outward from the start).
  */
@@ -106,8 +106,8 @@ function onGlyphs(bitmap: Uint8Array, width: number, height: number, cells: read
 }
 
 /**
- * Snaps the grid onto the glyphs: the guide is lined up by hand and is rarely exact (a few percent off in size
- * moves the far squares half a glyph). Tries shifts up to half a square and sizes ±10 % around the given grid,
+ * Snaps the grid onto the glyphs once it is roughly in place (a few percent off in size moves the far squares half
+ * a glyph). Tries shifts up to half a square and sizes ±10 % around the given grid,
  * coarse first, then finer, and keeps the one where the squares sit best on the glyphs.
  */
 export function fitGrid(bitmap: Uint8Array, width: number, height: number, cells: readonly (readonly [number, number, number])[], start: GridFit): GridFit {
@@ -135,6 +135,61 @@ export function fitGrid(bitmap: Uint8Array, width: number, height: number, cells
   pass(0.1, 0.02, 0.5, 0.1, start);
   pass(0.02, 0.005, 0.1, 0.025, best);
   return best;
+}
+
+/** Glyph squares must be this much brighter than the empty squares between them for the picture to be the board. */
+const MIN_BOARD_CONTRAST = 1.25;
+
+/**
+ * Finds the board around its usual place: shifts up to two squares and sizes from 75 to 130 %. The board has empty
+ * squares in a pattern of its own, so the right spot is where glyph squares are bright and the empty ones dark (a
+ * grid one square over puts empty squares on glyphs). Null when nothing there looks like this board.
+ */
+export function findBoard(bitmap: Uint8Array, width: number, height: number, cells: readonly (readonly [number, number, number])[], startCell: readonly [number, number] | null, usual: GridFit): GridFit | null {
+  if (cells.length < 4 || usual.cell <= 2) return null;
+  const filled = new Set(cells.map(([, r, c]) => `${r},${c}`));
+  if (startCell) filled.add(`${startCell[0]},${startCell[1]}`);
+  const rows = cells.map(([, r]) => r);
+  const cols = cells.map(([, , c]) => c);
+  const empty: [number, number][] = [];
+  for (let r = Math.min(...rows); r <= Math.max(...rows); r++) for (let c = Math.min(...cols); c <= Math.max(...cols); c++) if (!filled.has(`${r},${c}`)) empty.push([r, c]);
+  const full = cells.map(([, r, c]): [number, number] => [r, c]);
+  const mean = (squares: readonly [number, number][], g: GridFit): number => {
+    let sum = 0;
+    let n = 0;
+    for (const [row, col] of squares) {
+      for (const oy of [-0.2, 0, 0.2]) {
+        const y = Math.round(g.y + (row - 0.5 + oy) * g.cell);
+        if (y < 0 || y >= height) continue;
+        for (const ox of [-0.2, 0, 0.2]) {
+          const x = Math.round(g.x + (col - 0.5 + ox) * g.cell);
+          if (x < 0 || x >= width) continue;
+          const i = (y * width + x) * 4;
+          sum += Math.max(bitmap[i] ?? 0, bitmap[i + 1] ?? 0, bitmap[i + 2] ?? 0);
+          n++;
+        }
+      }
+    }
+    return n === 0 ? 0 : sum / n;
+  };
+  const mid = { x: usual.x + usual.cell * 7.5, y: usual.y + usual.cell * 7.5 };
+  let best: GridFit | null = null;
+  let bestScore = -Infinity;
+  for (let k = 0.75; k <= 1.3001; k += 0.05) {
+    const cell = usual.cell * k;
+    for (let dx = -2; dx <= 2; dx += 0.25)
+      for (let dy = -2; dy <= 2; dy += 0.25) {
+        const g = { x: mid.x + dx * usual.cell - cell * 7.5, y: mid.y + dy * usual.cell - cell * 7.5, cell };
+        const score = mean(full, g) - mean(empty, g);
+        if (score > bestScore) {
+          bestScore = score;
+          best = g;
+        }
+      }
+  }
+  if (!best) return null;
+  const grid = fitGrid(bitmap, width, height, cells, best);
+  return mean(full, grid) >= MIN_BOARD_CONTRAST * Math.max(1, mean(empty, grid)) ? grid : null;
 }
 
 /** Lit groups must stand this much brighter than the dark ones to count as a real difference. */

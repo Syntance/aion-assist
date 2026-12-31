@@ -7,9 +7,11 @@ import { DemoSource, demoLookup } from '@core/demo';
 import { buildDetail, Engine, isWorldNpc } from '@core/engine/engine';
 import type { CaptureToMain, MainToCapture } from '@shared/captureMessages';
 import { IPC } from '@shared/ipc';
+import type { PlayerBoards } from '@shared/daevanion/api';
 import { DAEVANION_IPC } from '@shared/daevanion/ipc';
-import { adjustGuide, guideAdjustSchema, guideBounds, guideSchema, placementFor, type DaevanionGuide, type GuideView, type ScanResult } from '@shared/daevanion/guide';
-import { cellScore, classifyOwned, fitGrid } from '@shared/daevanion/scan';
+import { isSourceLink } from '@shared/daevanion/links';
+import { boardBox, placementFor, scanRequestSchema, type ScanRequest, type ScanResult } from '@shared/daevanion/screen';
+import { cellScore, classifyOwned, findBoard, type GridFit } from '@shared/daevanion/scan';
 import {
   hitRectsSchema,
   nameKindSchema,
@@ -383,9 +385,8 @@ function main(): void {
     controlWin.focus();
   };
 
-  // --- Daevanion optimizer (its own ordinary window) and its in-game guide ------------
+  // --- Daevanion optimizer (its own ordinary window) ----------------------------------
   let daevWin: BrowserWindow | null = null;
-  let daevGuide: DaevanionGuide | null = null;
   /** The game window's rectangle (screen pixels), last seen while the game was in front. */
   let gameRect: { left: number; top: number; right: number; bottom: number } | null = null;
   const openDaevanion = (): void => {
@@ -399,8 +400,8 @@ function main(): void {
     daevWin = new BrowserWindow({
       width: Math.min(1320, area.width),
       height: Math.min(860, area.height),
-      minWidth: 980,
-      minHeight: 640,
+      minWidth: Math.min(1120, area.width),
+      minHeight: Math.min(700, area.height),
       title: 'Optymalizator Daevanion',
       backgroundColor: '#141d27',
       autoHideMenuBar: true,
@@ -408,7 +409,11 @@ function main(): void {
       webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     daevWin.removeMenu();
-    daevWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // nothing opens inside the app; links to the build sources go to the player's browser
+    daevWin.webContents.setWindowOpenHandler(({ url }) => {
+      if (isSourceLink(url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
     daevWin.webContents.on('will-navigate', (e) => e.preventDefault());
     daevWin.once('ready-to-show', () => daevWin?.show());
     daevWin.on('closed', () => {
@@ -417,100 +422,79 @@ function main(): void {
     if (!app.isPackaged && devUrl) void daevWin.loadURL(`${devUrl}?daevanion=1`);
     else void daevWin.loadFile(join(__dirname, '../renderer/index.html'), { query: { daevanion: '1' } });
   };
-  let daevScanning = false;
-  const guideView = (): GuideView => {
-    if (!daevGuide || !win || win.isDestroyed()) return { guide: daevGuide, area: null, scanning: daevScanning };
-    const b = win.getBounds();
-    // until the game was seen in front, the guide assumes it fills the overlay's monitor
-    if (!gameRect) return { guide: daevGuide, area: { x: 0, y: 0, w: b.width, h: b.height }, scanning: daevScanning };
-    const dip = screen.screenToDipRect(null, { x: gameRect.left, y: gameRect.top, width: gameRect.right - gameRect.left, height: gameRect.bottom - gameRect.top });
-    return { guide: daevGuide, area: { x: dip.x - b.x, y: dip.y - b.y, w: dip.width, h: dip.height }, scanning: daevScanning };
-  };
   /**
-   * Reads the unlocked glyphs from the screen under the lined-up guide: hides the guide for a moment, takes an
-   * ordinary screenshot of the monitor (the same Windows capture any screenshot tool uses), scores each glyph square.
+   * Reads the unlocked glyphs of the board open in the game from one ordinary screenshot of the monitor (the same
+   * Windows capture any screenshot tool uses): finds the glyph grid, then scores each glyph square.
    */
-  const scanBoard = async (): Promise<ScanResult> => {
-    const guide = daevGuide;
-    const view = guideView();
-    if (!guide || !view.area || !win || win.isDestroyed()) return { title: guide?.title ?? '', owned: [], sure: false, placement: null, error: 'Najpierw pokaż przewodnik i dopasuj go do planszy w grze.' };
-    const area = view.area;
-    const wb = win.getBounds();
-    const box = guideBounds(area, guide.placement);
-    const boardDip = { x: wb.x + box.x, y: wb.y + box.y, width: box.w, height: box.h };
-    const display = screen.getDisplayMatching({ x: Math.round(boardDip.x), y: Math.round(boardDip.y), width: Math.round(boardDip.width), height: Math.round(boardDip.height) });
-    daevScanning = true;
-    pushGuide();
+  const scanBoard = async (req: ScanRequest): Promise<ScanResult> => {
+    const failed = (error: string): ScanResult => ({ owned: [], sure: false, placement: null, error });
+    // until the game was seen in front, assume it fills the main monitor
+    const dip = gameRect ? screen.screenToDipRect(null, { x: gameRect.left, y: gameRect.top, width: gameRect.right - gameRect.left, height: gameRect.bottom - gameRect.top }) : screen.getPrimaryDisplay().bounds;
+    const area = { x: dip.x, y: dip.y, w: dip.width, h: dip.height };
+    const display = screen.getDisplayMatching(dip);
     // the optimizer window must not cover the board on the screenshot
     const optimizer = daevWin && !daevWin.isDestroyed() && daevWin.isVisible() && !daevWin.isMinimized() ? daevWin : null;
     optimizer?.hide();
     try {
-      await new Promise((r) => setTimeout(r, 350)); // let the screen repaint without the guide and the window
+      await new Promise((r) => setTimeout(r, 350)); // let the screen repaint without the window
       const scale = display.scaleFactor;
       const size = { width: Math.round(display.bounds.width * scale), height: Math.round(display.bounds.height * scale) };
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
       const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
-      if (!source || source.thumbnail.isEmpty()) return { title: guide.title, owned: [], sure: false, placement: null, error: 'Nie udało się zrobić zrzutu ekranu.' };
+      if (!source || source.thumbnail.isEmpty()) return failed('Nie udało się zrobić zrzutu ekranu.');
       const shot = source.thumbnail;
       const { width, height } = shot.getSize();
       const k = width / display.bounds.width; // thumbnail pixels per DIP
       const bitmap = shot.toBitmap();
-      const hand = { x: (boardDip.x - display.bounds.x) * k, y: (boardDip.y - display.bounds.y) * k, cell: (boardDip.width / 15) * k };
-      const grid = fitGrid(bitmap, width, height, guide.cells, hand);
-      const half = grid.cell * 0.26; // the middle of the glyph, inside its frame
-      const samples = guide.cells.map(([id, row, col]) => ({ id, row, col, score: cellScore(bitmap, width, height, grid.x + (col - 0.5) * grid.cell, grid.y + (row - 0.5) * grid.cell, half) }));
-      const out = classifyOwned(samples, guide.start);
-      // move the guide onto the glyphs it was snapped to
-      const placement = placementFor(area, { x: grid.x / k + display.bounds.x - wb.x, y: grid.y / k + display.bounds.y - wb.y, w: (grid.cell * 15) / k });
-      if (daevGuide === guide) daevGuide = { ...guide, placement };
-      log.info(`daevanion scan ${guide.title}: ${out.owned.length} owned, sure=${out.sure}, grid ${JSON.stringify(hand)} -> ${JSON.stringify(grid)}`);
-      return { title: guide.title, owned: out.owned, sure: out.sure, placement, error: null };
+      // first where the board was last time, then its usual place in the game window
+      const tries = [req.placement, { x: 0, y: 0, zoom: 1 }].map((p) => {
+        const box = boardBox(area, p);
+        return { x: (box.x - display.bounds.x) * k, y: (box.y - display.bounds.y) * k, cell: (box.w / 15) * k };
+      });
+      let grid: GridFit | null = null;
+      for (const usual of tries) grid ??= findBoard(bitmap, width, height, req.cells, req.start, usual);
+      log.info(`daevanion scan: grid ${JSON.stringify(tries[0])} -> ${JSON.stringify(grid)}`);
+      if (!grid) return failed('Nie widać tej planszy na ekranie. Otwórz ją w grze tak, żeby nic jej nie zasłaniało, i spróbuj jeszcze raz.');
+      const at = grid;
+      const half = at.cell * 0.26; // the middle of the glyph, inside its frame
+      const samples = req.cells.map(([id, row, col]) => ({ id, row, col, score: cellScore(bitmap, width, height, at.x + (col - 0.5) * at.cell, at.y + (row - 0.5) * at.cell, half) }));
+      const out = classifyOwned(samples, req.start);
+      log.info(`daevanion scan: ${out.owned.length} owned, sure=${out.sure}`);
+      const placement = placementFor(area, { x: at.x / k + display.bounds.x, y: at.y / k + display.bounds.y, w: (at.cell * 15) / k });
+      return { owned: out.owned, sure: out.sure, placement, error: null };
     } catch (err) {
       log.warn(`daevanion scan failed: ${String(err)}`);
-      return { title: guide.title, owned: [], sure: false, placement: null, error: 'Odczyt ekranu się nie udał.' };
+      return failed('Odczyt ekranu się nie udał.');
     } finally {
-      daevScanning = false;
-      pushGuide();
-      optimizer?.showInactive();
+      optimizer?.show();
     }
-  };
-  const pushGuide = (): void => {
-    const view = guideView();
-    for (const w of [win, daevWin]) if (w && !w.isDestroyed()) w.webContents.send(DAEVANION_IPC.guide, view);
   };
   ipcMain.on(DAEVANION_IPC.open, () => openDaevanion());
   let scanBusy = false;
-  ipcMain.on(DAEVANION_IPC.scan, () => {
-    if (scanBusy) return;
+  ipcMain.handle(DAEVANION_IPC.scan, async (_e, raw: unknown): Promise<ScanResult> => {
+    const req = scanRequestSchema.safeParse(raw);
+    if (!req.success || scanBusy) return { owned: [], sure: false, placement: null, error: 'Odczyt już trwa.' };
     scanBusy = true;
-    void scanBoard().then((result) => {
+    try {
+      return await scanBoard(req.data);
+    } finally {
       scanBusy = false;
-      if (!daevWin || daevWin.isDestroyed()) openDaevanion();
-      const target = daevWin;
-      if (!target) return;
-      const send = (): void => target.webContents.send(DAEVANION_IPC.scanned, result);
-      if (target.webContents.isLoading()) target.webContents.once('did-finish-load', send);
-      else send();
-    });
-  });
-  ipcMain.handle(DAEVANION_IPC.current, () => guideView());
-  ipcMain.handle(DAEVANION_IPC.context, () => ({ cls: engine.selfSnapshot()?.className ?? null }));
-  ipcMain.on(DAEVANION_IPC.setGuide, (_e, raw: unknown) => {
-    if (raw === null) daevGuide = null;
-    else {
-      const parsed = guideSchema.safeParse(raw);
-      if (!parsed.success) return;
-      daevGuide = parsed.data;
     }
-    pushGuide();
   });
-  ipcMain.on(DAEVANION_IPC.adjust, (_e, raw: unknown) => {
-    if (!daevGuide) return;
-    const parsed = guideAdjustSchema.safeParse(raw);
-    if (!parsed.success) return;
-    daevGuide = adjustGuide(daevGuide, parsed.data);
-    pushGuide();
+  ipcMain.handle(DAEVANION_IPC.player, async (): Promise<PlayerBoards> => {
+    // the character in game, else the last one played
+    const self = engine.selfSnapshot() ?? readIdentity(app.getPath('userData'));
+    const failed = (error: string): PlayerBoards => ({ name: self?.name ?? null, boards: [], error });
+    if (!self) return failed('Aplikacja nie zna jeszcze twojej postaci. Wejdź nią do gry przy włączonej aplikacji i spróbuj ponownie.');
+    if (!settings().armoryLookup) return failed('Włącz w ustawieniach „Pobieraj profile graczy”, żeby wczytać tablicę z profilu postaci.');
+    const boards = await armory.boards(self.name, self.server, settings().region);
+    if (boards === 'notfound') return failed(`Oficjalna strona gry nie pokazuje postaci ${self.name}. Sprawdź region w ustawieniach.`);
+    if (boards === 'error') return failed('Oficjalna strona gry nie odpowiada. Spróbuj za chwilę.');
+    if (boards === 'busy') return failed('Trwa pobieranie innych profili. Spróbuj za chwilę.');
+    log.info(`daevanion boards read: ${boards.map((b) => `${b.id}:${b.open.length}`).join(' ')}`);
+    return { name: self.name, boards, error: null };
   });
+  ipcMain.handle(DAEVANION_IPC.context, () => ({ cls: engine.selfSnapshot()?.className ?? null }));
 
   // --- snapshot -------------------------------------------------------------------
 
@@ -574,7 +558,6 @@ function main(): void {
       const r = fg.rect;
       if (r && (!gameRect || r.left !== gameRect.left || r.top !== gameRect.top || r.right !== gameRect.right || r.bottom !== gameRect.bottom)) {
         gameRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        if (daevGuide) pushGuide();
       }
     }
     if (focused && !overlayHasFocus && fg?.rect && !editMode && !pinned) followGameWindow(fg.rect);

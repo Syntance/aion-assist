@@ -1,20 +1,23 @@
 import type { ClassName } from '../types';
-import type { DaevanionGuide, GuideAdjust, GuideView, ScanResult } from './guide';
+import type { ScanRequest, ScanResult } from './screen';
+
+/** The unlocked glyphs of the player's character on every board. */
+export interface PlayerBoards {
+  /** Whose boards these are (null: the app does not know the character yet). */
+  name: string | null;
+  boards: { id: number; open: number[] }[];
+  /** Why nothing could be read. */
+  error: string | null;
+}
 
 /** What the preload exposes as window.daevanion. */
 export interface DaevanionApi {
   /** Opens the optimizer window (or brings it forward). */
   open(): void;
-  /** Shows the guide in game; null hides it. */
-  setGuide(guide: DaevanionGuide | null): void;
-  /** Nudges the shown guide: move, zoom, next / previous step, reset placement. */
-  adjust(change: GuideAdjust): void;
-  /** Calls back with the guide as it is now and on every change. Returns an unsubscribe function. */
-  onGuide(listener: (view: GuideView) => void): () => void;
   /** The recognised player's class, for the optimizer's default. */
   context(): Promise<{ cls: ClassName | null }>;
-  /** Reads the unlocked glyphs from the game screen under the lined-up guide. */
-  scan(): void;
-  /** Calls back with every reading. Returns an unsubscribe function. */
-  onScanned(listener: (result: ScanResult) => void): () => void;
+  /** Reads every board of the player's own character from the official character page. */
+  player(): Promise<PlayerBoards>;
+  /** Reads the unlocked glyphs of a board open in the game, from one ordinary screenshot. */
+  scan(request: ScanRequest): Promise<ScanResult>;
 }

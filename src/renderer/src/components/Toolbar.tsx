@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { acceleratorLabel } from '@shared/keys';
-import { PANEL_IDS, type OverlaySnapshot, type PanelId } from '@shared/types';
+import { type OverlaySnapshot, type PanelId } from '@shared/types';
 
 /**
  * Always-visible settings bar (shown whenever the game is in the foreground, menus included).
@@ -158,6 +158,9 @@ function EffectsMenu({ snap }: { snap: OverlaySnapshot }) {
   );
 }
 
+/** Windows with their own button on the bar. */
+const BAR_PANELS = ['meter', 'pvpSession', 'target', 'pets'] as const satisfies readonly PanelId[];
+
 const Sep = () => <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />;
 
 const ICON_HISTORY = 'M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2.5v3h3M8 5v3.2l2.2 1.3';
@@ -236,7 +239,7 @@ export function Toolbar({
         Aion Assist
       </span>
       <Sep />
-      {PANEL_IDS.filter((id) => id !== 'pvp' && !(EFFECT_PANELS as readonly PanelId[]).includes(id)).map((id) => (
+      {BAR_PANELS.map((id) => (
         <ToolButton
           key={id}
           label={`${settings.panels[id].visible ? 'Ukryj' : 'Pokaż'} okno ${PANEL_META[id].label}`}
@@ -245,7 +248,13 @@ export function Toolbar({
           lit={settings.panels[id].visible}
           onClick={() => api.updatePanel({ id, layout: { visible: !settings.panels[id].visible } })}
         >
-          <Icon d={PANEL_META[id].icon} />
+          {id === 'pvpSession' ? (
+            <span className="text-[10.5px] leading-none font-extrabold tracking-[0.02em]" aria-hidden="true">
+              PVP
+            </span>
+          ) : (
+            <Icon d={PANEL_META[id].icon} />
+          )}
         </ToolButton>
       ))}
       <EffectsMenu snap={snap} />

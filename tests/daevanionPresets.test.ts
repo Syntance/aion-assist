@@ -53,8 +53,8 @@ describe('Daevanion class builds', () => {
       const scope = scopeOf(boards, b, next);
       const settings = next.scopes[scope.key];
       expect(settings?.plan).toBeNull();
-      // the first build key the board has leads its priority list
-      const lead = build.priority.find((k) => b.nodes.some((n) => n.effects.some((e) => e.name === k)));
+      // the first build key found on the boards that share points leads the priority list
+      const lead = build.priority.find((k) => scope.boards.some((x) => x.nodes.some((n) => n.effects.some((e) => e.name === k))));
       expect(priorityOf(scope, settings ?? emptyScope())[0]).toBe(lead);
     }
     expect(activeBuild(boards, next, buildsFor('global', 'ranger'))).toBe('pvp');

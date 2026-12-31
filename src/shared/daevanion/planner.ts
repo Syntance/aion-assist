@@ -8,9 +8,6 @@ import { priorityWeights, type Plan, type SolveInput } from './solver';
 export const GLYPH_MARKS = ['require', 'avoid', 'owned'] as const;
 export type GlyphMark = (typeof GLYPH_MARKS)[number];
 
-export const GUIDE_STYLES = ['corners', 'numbers', 'contrast', 'steps', 'targets'] as const;
-export type GuideStyle = (typeof GUIDE_STYLES)[number];
-
 export const planSchema = z.object({
   status: z.enum(['ok', 'conflict', 'unreachable', 'budget', 'limit']),
   steps: z.array(z.number().int()).max(2000),
@@ -46,7 +43,7 @@ export const placementSchema = z.object({
   y: z.number().min(-1300).max(1300).default(0),
   zoom: z.number().min(0.35).max(2.5).default(1),
 });
-export type GuidePlacement = z.infer<typeof placementSchema>;
+export type BoardPlacement = z.infer<typeof placementSchema>;
 
 export const presetSchema = z.object({ name: z.string().min(1).max(40), code: z.string().max(20000), savedAt: z.number() });
 export type DaevanionPreset = z.infer<typeof presetSchema>;
@@ -55,7 +52,12 @@ export const optimizerStateSchema = z.object({
   region: z.enum(['global', 'kr']).default('global'),
   cls: z.enum(CLASS_NAMES).default('gladiator'),
   profiles: z.record(z.string().max(40), profileSchema).default({}),
-  guideStyle: z.enum(GUIDE_STYLES).default('corners'),
+  /** Ready-made builds or the player's own optimization. */
+  view: z.enum(['ready', 'own']).default('ready'),
+  build: z.enum(['top', 'pve', 'pvp']).default('top'),
+  /** All points a player has per class and crystal ("assassin:4"), for the ready-made builds. */
+  points: z.record(z.string().max(40), z.number().int().min(0).max(5000)).default({}),
+  /** Where the board was last found on the game screen. */
   placement: placementSchema.default({ x: 0, y: 0, zoom: 1 }),
   presets: z.array(presetSchema).max(50).default([]),
 });
@@ -201,39 +203,19 @@ export function planBonuses(scope: Scope, plan: Plan | null, priority: readonly 
   return [...sums.entries()].map(([key, effect]) => ({ key, effect })).sort((a, b) => rank(a.effect.name) - rank(b.effect.name));
 }
 
-/** Guide marks for one board: required (also the glyphs picked to meet "at least N" targets) and the glyphs of the top two stats. */
-export function guideMarks(board: DaevanionBoard, scope: Scope, settings: ScopeSettings, profile: DaevanionProfile, plan: Plan | null): { required: number[]; owned: number[]; goals: number[] } {
-  const required = idsWith(profile, 'require');
-  const owned = idsWith(profile, 'owned');
-  if (plan) {
-    const byId = new Map(scopeNodes(scope).map((n) => [n.id, n]));
-    for (const [name, count] of Object.entries(settings.counts)) {
-      const has = (id: number): boolean => byId.get(id)?.effects.some((e) => e.name === name) ?? false;
-      let need = count - [...owned].filter(has).length - [...required].filter(has).length;
-      for (const id of plan.steps) {
-        if (need <= 0) break;
-        if (!required.has(id) && has(id)) {
-          required.add(id);
-          need--;
-        }
-      }
-    }
-  }
-  const top = priorityOf(scope, settings).filter((k) => !settings.disabled.includes(k)).slice(0, 2);
-  const onBoard = new Set(board.nodes.map((n) => n.id));
-  return {
-    required: [...required].filter((id) => onBoard.has(id)),
-    owned: [...owned].filter((id) => onBoard.has(id)),
-    goals: board.nodes.filter((n) => n.effects.some((e) => top.includes(e.name))).map((n) => n.id),
-  };
-}
-
-/** The profile with the board's "owned" marks replaced by what was read from the game screen (other marks stay). */
+/** The profile with the board's "owned" marks replaced by what was read (the start glyph is nobody's; other marks stay). */
 export function withScannedOwned(profile: DaevanionProfile, board: DaevanionBoard, owned: readonly number[]): DaevanionProfile {
-  const onBoard = new Set(board.nodes.map((n) => String(n.id)));
+  const onBoard = new Set(board.nodes.filter((n) => !n.start).map((n) => String(n.id)));
   const marks = Object.fromEntries(Object.entries(profile.marks).filter(([id, mark]) => !(mark === 'owned' && onBoard.has(id))));
   for (const id of owned) if (onBoard.has(String(id))) marks[String(id)] = 'owned';
   return { ...profile, marks };
+}
+
+/** Points spent on the marked "owned" glyphs, per crystal. */
+export function spentPoints(boards: readonly DaevanionBoard[], profile: DaevanionProfile): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const b of boards) for (const n of b.nodes) if (markOf(profile, n.id) === 'owned') out.set(b.currency, (out.get(b.currency) ?? 0) + n.cost);
+  return out;
 }
 
 /**

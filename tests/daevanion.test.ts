@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { boardsFor, boardName, effectName, type DaevanionBoard, type GlyphNode } from '@shared/daevanion/boards';
 import { priorityWeights, solve, type Plan } from '@shared/daevanion/solver';
-import { applyMark, emptyProfile, emptyScope, guideMarks, maximumBudget, priorityOf, scopeOf, solveInput, statCounts } from '@shared/daevanion/planner';
+import { applyMark, emptyProfile, emptyScope, maximumBudget, priorityOf, scopeOf, solveInput, statCounts } from '@shared/daevanion/planner';
 import { decodeBuild, encodeBuild } from '@shared/daevanion/codec';
-import { adjustGuide, guideBounds, type DaevanionGuide } from '@shared/daevanion/guide';
+import { boardBox, placementFor } from '@shared/daevanion/screen';
 
 /** A small board from a picture: S = start, digits = glyph cost, '.' = hole. Glyph i scores weights[i] (reading order). */
 function board(rows: string[], id = 11): DaevanionBoard {
@@ -225,20 +225,6 @@ describe('Daevanion data and planner', () => {
     expect(statCounts(one).get('치명타')).toBeGreaterThan(0);
   });
 
-  it('marks the glyphs picked for stat counts as required in the guide', () => {
-    const boards = boardsFor('global', 'gladiator');
-    const nez = boards[0];
-    if (!nez) throw new Error('no boards');
-    const profile = { ...emptyProfile(), single: [4] };
-    const scope = scopeOf(boards, nez, profile);
-    const settings = { ...emptyScope(), budget: 60, counts: { 치명타: 3 } };
-    const plan = solve(solveInput(scope, settings, profile));
-    expect(plan.status).toBe('ok');
-    const marks = guideMarks(nez, scope, settings, profile, plan);
-    expect(marks.required).toHaveLength(3);
-    expect(marks.goals.length).toBeGreaterThan(0);
-  }, 30_000);
-
   it('round-trips share codes and rejects bad ones', async () => {
     const boards = boardsFor('global', 'ranger');
     const b = boards[1];
@@ -257,16 +243,15 @@ describe('Daevanion data and planner', () => {
   });
 });
 
-describe('Daevanion guide', () => {
-  const guide: DaevanionGuide = { title: 'x', cells: [], steps: [1, 2, 3], required: [], owned: [], goals: [], remove: [], start: null, style: 'steps', cursor: 0, placement: { x: 0, y: 0, zoom: 1 } };
-  it('places the board on the game area and keeps nudges in range', () => {
-    const r = guideBounds({ x: 0, y: 0, w: 2560, h: 1440 }, guide.placement);
-    expect(r.w).toBe(1260);
-    expect(r.x).toBe(1280 - 271 - 630);
-    expect(r.y).toBe(720 + 69 - 630);
-    expect(adjustGuide(guide, { step: 5 }).cursor).toBe(3);
-    expect(adjustGuide(guide, { step: -1 }).cursor).toBe(0);
-    expect(adjustGuide(adjustGuide(guide, { zoom: 1 }), { zoom: 1 }).placement.zoom).toBe(2.5);
-    expect(() => adjustGuide(guide, { zoom: 5 })).toThrow();
+describe('the board on the game screen', () => {
+  it('sits left of the middle on the reference screen and remembers where it was found', () => {
+    const area = { x: 100, y: 50, w: 2560, h: 1440 };
+    const usual = boardBox(area, { x: 0, y: 0, zoom: 1 });
+    expect(usual.w).toBe(1260);
+    expect(usual.x + usual.w / 2).toBe(100 + 1280 - 271);
+    const placement = placementFor(area, { x: usual.x + 40, y: usual.y - 12, w: usual.w * 1.1 });
+    const again = boardBox(area, placement);
+    expect(Math.abs(again.x - usual.x - 40)).toBeLessThan(1.5);
+    expect(Math.abs(again.y - usual.y + 12)).toBeLessThan(1.5);
   });
 });

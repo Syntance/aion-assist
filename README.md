@@ -80,7 +80,7 @@ Jak aplikacja ogranicza ryzyko:
 - Żadnego kontaktu z procesem gry: brak `OpenProcess`, `ReadProcessMemory`, hooków i wstrzykiwania. Gra jest rozpoznawana po tytule okna, więc aplikacja nie otwiera nawet uchwytu do jej procesu.
 - Nasłuch jest tylko do odczytu, w trybie niepromiskuitywnym; funkcje wysyłania pakietów nie są w ogóle podpięte.
 - Surowe pakiety nie opuszczają procesu nasłuchu i nie są zapisywane. Na dysk trafia jeden plik z ustawieniami, bilansem z rywalami i licznikami dziennymi.
-- Nic nie jest wysyłane do zewnętrznych serwisów. Jedyny ruch wychodzący to opcjonalne pobieranie profilu postaci z oficjalnej strony AION 2 (najwyżej jedno zapytanie na sekundę, z pamięcią podręczną). Można to wyłączyć w trybie edycji.
+- Nic nie jest wysyłane do zewnętrznych serwisów. Jedyny ruch wychodzący to opcjonalne pobieranie profilu postaci z oficjalnej strony AION 2 (jedna postać naraz, z przerwami i pamięcią podręczną; tablice Daevanion twojej postaci tylko po kliknięciu, do 9 zapytań pod rząd). Można to wyłączyć w trybie edycji.
 
 Czego nie da się wyeliminować: sterownik Npcap i sam proces nakładki są widoczne w systemie, a NCSOFT może w każdej chwili zacząć egzekwować zakaz. Panel celu pokazuje dane innych graczy, czyli dokładnie ten obszar, którego dotyczyło ostrzeżenie z maja 2026. Najbezpieczniejszy wariant to wyłączenie paneli „Cel" i „PvP" oraz pobierania profili, czyli sam licznik DPS drużyny.
 
@@ -122,6 +122,17 @@ Okno „Zwierzaki” pokazuje rangi petów i dusze do następnej rangi, ostatnie
 - Mapa spawnów petów (przycisk „Mapa” w oknie Zwierzaki i w wyszukiwarce) ma cztery mapy świata (Verteron, Altgard, Eltnen, Morheim) i trzy mapy Abyssu pod nazwami z gry (Chaotic Lower, Middle i Outer Reshanta), rysowane na obrazach map z gry. Lista map jest po lewej, a kropki mają kolor rodziny peta; rodziny, pety na MAX i konkretnego peta da się filtrować. To stałe miejsca spawnu, nie twoja pozycja ani żywe moby. Nie ma jeszcze celów awansu z powiadomieniem ani map Starterów.
 - Format pakietów kolekcji, tabela „który mob daje którego peta” i opisy źródeł pochodzą z [PetTracker](https://github.com/0Fox2Give/PetTracker) (GPL-3.0). Dane są wygenerowane skryptem `tools/gen-pet-data.py` do `src/core/pets/petData.ts`; grafik petów (portrety i kryształy rodzin) w repozytorium nie ma: skrypt `tools/gen-pet-assets.py <ścieżka do PetTracker>` buduje je lokalnie z kopii PetTrackera, a bez nich okno działa z pustymi ramkami zamiast portretów.
 - Mapy: spawny petów pochodzą z [Aion-DPS-Meter](https://github.com/SkeeveAN/Aion-DPS-Meter) (SkeeveAN, MIT): pozycje mobów odczytane z plików klienta gry, a nazwy map Abyssu to nazwy z gry. Rozmiary map (816 000 jednostek świata dla map świata, 408 000 dla Lower, 204 000 dla Middle i Outer, początek świata pośrodku) pochodzą z tabeli sektorów map; zgadzają się z dopasowaniem tego projektu (Altgard 0,004%, Lower 0,07%) i z moim dopasowaniem dla Middle, a po nałożeniu spawnów na obrazy wszystkie leżą na lądzie. Przestarzałej mapy Abyss_Reshanta_B, której gra już nie wyświetla i która nie ma petów, nie ma. Obrazy map (grafika gry w stylu pergaminu): Lower z [aion2-interactive-map](https://github.com/aion2-interactive-map/aion2-interactive-map), pozostałe z [glass-cannon](https://github.com/xinjalin/glass-cannon) (MIT), gdzie Middle jest w aktualnej wersji z czterema wyspami dodanymi w maju 2026. Dane i kafelki powstają skryptem `tools/gen-pet-maps.py <kopia Aion-DPS-Meter> <kopia aion2-interactive-map> <kopia glass-cannon>` (`src/renderer/src/data/petMaps.ts`); kafelki to grafika gry, więc skrypt buduje je lokalnie i nie ma ich w repozytorium. Nowa mapa (Azja ma sześć map Abyssu) to jeden wpis w tablicy `PET_MAPS` w tym skrypcie.
+
+## Daevanion
+
+Osobne okno z planszami wszystkich klas, w dwóch widokach:
+
+- **Gotowe buildy** (Global): „Topowi gracze”, PvE i PvP. Numery na glifach to kolejność odblokowywania, przycinana do liczby twoich punktów.
+- **Własna optymalizacja**: podajesz wolne punkty, statystyki i oznaczenia glifów, a solver liczy dokładnie najlepszą ścieżkę.
+
+**Wczytaj moją tablicę** zaznacza odblokowane glify na wszystkich planszach i pokazuje, co zdjąć, a co odblokować. Dane pochodzą z publicznego profilu postaci na oficjalnej stronie gry (działa przy włączonym „Pobieraj profile graczy”). Jedną planszę można też odczytać z ekranu gry: aplikacja robi wtedy jeden zrzut ekranu. Nic nie rysuje się na ekranie gry.
+
+Statystyki wyborów graczy: [MetaBot.GG](https://metabot.gg/en/aion-2/builds) (stan z 30.12.2026). Trasy PvE i PvP na planszach Ariel, Azphel i Marchutan są zgodne z poradnikami [timesaver.gg](https://timesaver.gg/blog/aion-2-daevanion-guide) i [expcarry.com](https://expcarry.com/aion-2-marchutan-board-fragments).
 
 ## Aktualizacje
 
