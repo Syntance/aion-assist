@@ -91,8 +91,8 @@ function ToolButton({ label, tip, active, lit, onClick, children, expanded }: {
   );
 }
 
-/** Every floater sits under one button: a menu with their full names and switches. */
-const EFFECT_PANELS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay', 'pvpSession', 'timers', 'flight'] as const satisfies readonly PanelId[];
+/** Every floater without its own button on the bar sits under one button: a menu with their full names and switches. */
+const EFFECT_PANELS = ['boss', 'stagger', 'alerts', 'summary', 'buffs', 'debuffs', 'partyBuffs', 'cooldowns', 'cdPopups', 'castLog', 'popups', 'classOverlay', 'timers', 'flight'] as const satisfies readonly PanelId[];
 const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
   boss: 'HP bossa',
   stagger: 'Stagger bossa',
@@ -106,7 +106,6 @@ const EFFECT_NAMES: Record<(typeof EFFECT_PANELS)[number], string> = {
   castLog: 'Użyte umiejętności',
   popups: 'Powiadomienia o bufach',
   classOverlay: 'Nakładka klasy',
-  pvpSession: 'Sesja PvP',
   timers: 'Timery wydarzeń i bossów',
   flight: 'Czas lotu',
 };

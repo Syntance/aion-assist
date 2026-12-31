@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BOSS_REGIONS, bossStatus, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
-import { breakText, EVENT_IDS, EVENT_NAMES, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
+import { BOSS_REGIONS, bossStatus, deadText, FIELD_BOSSES, type BossRegion } from '@shared/fieldBosses';
+import { BOSS_UP_TEXT, breakText, EVENT_IDS, EVENT_NAMES, eventBoss, eventTime, openText, SCHEDULE_REGIONS, siegeDelay, type EventAlert, type EventId, type ScheduleRegion } from '@shared/schedule';
 import { customKey } from '@shared/timerOrder';
 import type { FlightSettings, OverlaySnapshot, PvpSessionSettings, TimersSettings, TrainingSettings } from '@shared/types';
 import { CustomTimerSection } from './customTimerSettings';
@@ -88,13 +88,14 @@ export function TimerSettings({ snap }: { snap: OverlaySnapshot }) {
           <tbody>
             {EVENT_IDS.map((id) => {
               const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
+              const up = eventBoss(id, t.last, snap.fieldBosses, now);
               const a = alertOf(id);
               const name = EVENT_NAMES[id];
               return (
                 <tr key={id} className="border-t border-line/60">
                   <td className="py-2 pr-3 font-semibold text-ink">{name}</td>
                   <td className="num py-2 pr-3 whitespace-nowrap text-ink-dim">
-                    {t.openUntil !== null && <span className="mr-2 font-bold text-good">{openText(id)}</span>}
+                    {(up ?? t.openUntil) !== null && <span className="mr-2 font-bold text-good">{up ? BOSS_UP_TEXT[up] : openText(id)}</span>}
                     {breakText(id, t.next, now) ?? countdown(t.next - now)}
                   </td>
                   <td className="py-2 pr-3">
@@ -187,7 +188,7 @@ function FieldBossSection({ snap, now, set }: { snap: OverlaySnapshot; now: numb
                     ) : s.kind === 'due' ? (
                       <span className="font-bold text-accent">powinien już być</span>
                     ) : s.kind === 'dead' ? (
-                      <span className="text-ink-dim">zabity, gra nie podaje czasu</span>
+                      <span className="text-ink-dim">{deadText(s.killed)}</span>
                     ) : (
                       <span className="text-ink-mute">nieznany</span>
                     )}

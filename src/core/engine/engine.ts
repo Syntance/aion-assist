@@ -1,5 +1,6 @@
 import { UNKNOWN_SOURCE } from '@shared/opponents';
 import { dayKey } from '@shared/day';
+import { fieldBossOfNpc, type FieldBossState } from '@shared/fieldBosses';
 import { dpsSeconds, type DpsMode } from '@shared/dps';
 import type { GameEvent, PlayerPower, PlayerState } from '../protocol/events';
 import { baseSkill, buffSkill, EffectTracker, isPressRecord } from './effects';
@@ -91,7 +92,7 @@ export interface EngineStore {
   /** 4 = the game's own timers; older values were guessed from presses and are dropped once. */
   cooldownsVersion?: number;
   /** Field bosses per server as the world map last showed them: boss id -> state, times on this computer's clock. */
-  fieldBosses?: Record<string, Record<string, { alive: boolean; at: number | null; readAt: number }>>;
+  fieldBosses?: Record<string, Record<string, Omit<FieldBossState, 'id'>>>;
   /** Runs on the training dummy, oldest first. */
   training?: TrainingRun[];
   /** Your best DPS per way of timing it and boss (`own:2300001`). */
@@ -744,8 +745,7 @@ export class Engine {
         if (ev.id === this.selfId) this.flight.update(ev.fp, ev.maxFp, ev.costCut, now);
         break;
       case 'fieldBosses': {
-        const key = String((this.selfName ? this.profile(this.selfName).server : null) ?? 0);
-        const known = ((this.opts.store.fieldBosses ??= {})[key] ??= {});
+        const known = this.knownBosses();
         const offset = this.clockOffset ?? 0;
         for (const b of ev.bosses) known[b.id] = { alive: b.alive, at: b.at !== null ? b.at - offset : null, readAt: now };
         this.dirty = true;
@@ -835,6 +835,11 @@ export class Engine {
         // K/D/A comes from the kill record; a death only cleans up the hit history
         this.countRunDeath(ev.id, ev.flag, now);
         if (ev.flag === 3) {
+          const boss = fieldBossOfNpc(this.npcCodes.get(ev.id) ?? 0);
+          if (boss !== undefined) {
+            this.knownBosses()[boss] = { alive: false, at: null, readAt: now, killed: true };
+            this.dirty = true;
+          }
           // final death only: flag 1 can be a temporary state (a player down, a boss phase)
           this.deadIds.add(ev.id);
           if (this.deadIds.size > 500) this.deadIds.delete(this.deadIds.values().next().value as number);
@@ -1828,7 +1833,13 @@ export class Engine {
     return this.flight.view(now);
   }
 
-  fieldBossSnapshot(): { id: number; alive: boolean; at: number | null; readAt: number }[] {
+  /** What is known about the field bosses of your server. */
+  private knownBosses(): Record<string, Omit<FieldBossState, 'id'>> {
+    const key = String((this.selfName ? this.profile(this.selfName).server : null) ?? 0);
+    return ((this.opts.store.fieldBosses ??= {})[key] ??= {});
+  }
+
+  fieldBossSnapshot(): FieldBossState[] {
     const name = this.selfName ?? this.opts.store.lastSelf;
     const stores = this.opts.store.fieldBosses ?? {};
     const server = name ? this.profiles.get(name)?.server : null;

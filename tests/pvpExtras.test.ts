@@ -8,7 +8,7 @@ import { DEFAULT_OPCODES } from '../src/core/protocol/opcodes';
 import { HistoryStore } from '../src/main/history';
 import { dayKey } from '../src/shared/day';
 import { salvageSettings } from '../src/main/store';
-import { bossStatus, FIELD_BOSSES } from '../src/shared/fieldBosses';
+import { bossStatus, FIELD_BOSSES, type FieldBossState } from '../src/shared/fieldBosses';
 import { customNext, customProblem, customText } from '../src/shared/customTimers';
 import { moveKey, savedOrder, timerKeys, timerName } from '../src/shared/timerOrder';
 import { dueNotices, eventTime, siegeDelay } from '../src/shared/schedule';
@@ -182,6 +182,38 @@ describe('timetable', () => {
     expect(next('shugo')).toBe(T0 + 3_600_000);
   });
 
+  it('shows a boss that stands there instead of its next hour', () => {
+    // 2026-12-31 16:09:56 in Berlin: the map says Kaira (16:00) is up, Argo comes at 22:30
+    const read = Date.UTC(2026, 11, 31, 15, 9, 56);
+    const map = [{ id: 2002, alive: true, at: null, readAt: read }, { id: 2001, alive: false, at: read + 22_804_000, readAt: read }];
+    const settings = { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, region: 'eu' as const, shown: ['kaira' as const, 'argo' as const], bossAlerts: [] } };
+    const texts = (now: number, fieldBosses: FieldBossState[]) => Object.fromEntries(timerRows({ settings, fieldBosses }, now).map((r) => [r.name, r.text]));
+    const min = 60_000;
+    expect(texts(read + 4_000, map)).toEqual({ 'Watcher Kaira': 'żyje', 'Argo, the Spirit King': '6 h 20 min' });
+    // killed since: the next hour again, at once
+    expect(texts(read + 5 * min, [{ id: 2002, alive: false, at: null, readAt: read + 4 * min, killed: true }])['Watcher Kaira']).toBe('2 h 45 min');
+    // nobody looked for half an hour: no longer sure
+    expect(texts(read + 31 * min, map)['Watcher Kaira']).toBe('2 h 19 min');
+    // the next one is due although the map was read before it
+    expect(texts(Date.UTC(2026, 11, 31, 18, 5), map)['Watcher Kaira']).toBe('powinien już być');
+    expect(texts(Date.UTC(2026, 11, 31, 18, 5), [])['Watcher Kaira']).toBe('powinien już być');
+    expect(texts(Date.UTC(2026, 11, 31, 18, 31), [])['Watcher Kaira']).toBe('2 h 29 min');
+  });
+
+  it('notes a field boss that dies next to you, until the map says more', () => {
+    const e = new Engine({ store: { rivals: {}, daily: {} }, fightIdleMs: () => 8000 });
+    e.apply({ t: 'self', id: 9020, name: 'Me', server: 1318, classCode: 17, level: 45 }, T0);
+    e.apply({ t: 'fieldBosses', mapId: 20, bosses: [{ id: 2002, alive: true, at: null }] }, T0);
+    e.apply({ t: 'npc', id: 700, code: 2600089 }, T0);
+    e.apply({ t: 'death', id: 700, flag: 1 }, T0 + 1000);
+    expect(e.fieldBossSnapshot()).toMatchObject([{ id: 2002, alive: true }]);
+    e.apply({ t: 'death', id: 700, flag: 3 }, T0 + 2000);
+    expect(e.fieldBossSnapshot()).toEqual([{ id: 2002, alive: false, at: null, readAt: T0 + 2000, killed: true }]);
+    expect(bossStatus(e.fieldBossSnapshot()[0], T0 + 3000)).toEqual({ kind: 'dead', killed: true });
+    e.apply({ t: 'fieldBosses', mapId: 20, bosses: [{ id: 2002, alive: false, at: T0 + 60_000 }] }, T0 + 4000);
+    expect(e.fieldBossSnapshot()).toEqual([{ id: 2002, alive: false, at: T0 + 60_000, readAt: T0 + 4000 }]);
+  });
+
   it('says which map to open for a tracked boss without a time', () => {
     const ids = FIELD_BOSSES.filter((b) => b.region === 'verteron').map((b) => b.id);
     const rows = (bossAlerts: number[]) => timerRows({ settings: { ...DEFAULT_SETTINGS, timers: { ...DEFAULT_TIMERS, bossAlerts, rows: 3 } }, fieldBosses: [] }, T0).map((r) => [r.name, r.text]);
@@ -193,7 +225,7 @@ describe('timetable', () => {
   });
 
   it('knows an event that is on', () => {
-    expect(eventTime('shugo', 'eu', T0 + 60_000)).toEqual({ next: T0 + 3_600_000, openUntil: T0 + 180_000 });
+    expect(eventTime('shugo', 'eu', T0 + 60_000)).toEqual({ next: T0 + 3_600_000, openUntil: T0 + 180_000, last: T0 });
   });
 
   it('calls the battlefield hours its matchmaking, not a battle under way', () => {

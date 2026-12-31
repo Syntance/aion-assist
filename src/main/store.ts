@@ -101,7 +101,7 @@ const fileSchema = z.object({
   maxHp: z.record(z.string(), z.number()).catch({}),
   cooldowns: z.record(z.string(), z.number()).catch({}),
   fieldBosses: z
-    .record(z.string(), z.record(z.string(), z.object({ alive: z.boolean(), at: z.number().nullable(), readAt: z.number() })))
+    .record(z.string(), z.record(z.string(), z.object({ alive: z.boolean(), at: z.number().nullable(), readAt: z.number(), killed: z.boolean().optional() })))
     .catch({}),
   training: z
     .array(

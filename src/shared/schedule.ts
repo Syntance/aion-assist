@@ -108,6 +108,8 @@ export interface EventTime {
   next: number;
   /** While it is on: when it closes; null = not on now. */
   openUntil: number | null;
+  /** The newest start up to now, from yesterday on; null = none. */
+  last: number | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -136,25 +138,48 @@ export function eventTime(id: EventId, region: ScheduleRegion, now: number, dela
   const key = `${region}:${id}:${delayMin}:${slot}`;
   const kept = cache.get(key);
   // good until the next start or close, unless the clock was turned back
-  if (kept && now < kept.until && now >= kept.from) return { next: kept.next, openUntil: kept.openUntil };
+  if (kept && now < kept.until && now >= kept.from) return { next: kept.next, openUntil: kept.openUntil, last: kept.last };
   const rule = RULES[id];
   const zone = rule.timeZone ?? SCHEDULE_REGIONS[region].timeZone;
   const midnight = Math.floor(wallClock(now, zone) / DAY_MS) * DAY_MS;
   let next = Infinity;
   let openUntil: number | null = null;
+  let last: number | null = null;
   for (let d = -1; d <= 8 && next === Infinity; d++) {
     const day = midnight + d * DAY_MS;
     if (rule.days && !rule.days.includes(new Date(day).getUTCDay())) continue;
     rule.times.forEach((minutes, i) => {
       const start = fromWallClock(day + (minutes + delayMin) * 60_000, zone);
       const open = typeof rule.openMin === 'number' ? rule.openMin : (rule.openMin?.[i] ?? 0);
-      if (start > now) next = Math.min(next, start);
-      else if (start + open * 60_000 > now) openUntil = start + open * 60_000;
+      if (start > now) {
+        next = Math.min(next, start);
+        return;
+      }
+      last = Math.max(last ?? start, start);
+      if (start + open * 60_000 > now) openUntil = start + open * 60_000;
     });
   }
-  cache.set(key, { next, openUntil, from: now, until: Math.min(next, openUntil ?? Infinity) });
-  return { next, openUntil };
+  cache.set(key, { next, openUntil, last, from: now, until: Math.min(next, openUntil ?? Infinity) });
+  return { next, openUntil, last };
 }
+
+/** Events that are one boss of the world map: its map id. */
+const EVENT_BOSS: Partial<Record<EventId, number>> = { kaira: 2002, argo: 2001 };
+/** A boss is taken to stand this long after the map showed it, or after its hour while nobody looked. */
+const BOSS_UP_MS = 30 * 60_000;
+
+/**
+ * Whether the boss behind the event stands there now, so its next hour is not what you want to see. What the world map (or its death next to
+ * you) said since its last hour wins; not looked at since then, it is due for a while. null = down, or too long ago to tell.
+ */
+export function eventBoss(id: EventId, last: number | null, bosses: readonly FieldBossState[], now: number): 'alive' | 'due' | null {
+  const boss = EVENT_BOSS[id];
+  if (boss === undefined || last === null) return null;
+  const seen = bosses.find((b) => b.id === boss);
+  if (seen && seen.readAt >= last) return seen.alive && now - seen.readAt < BOSS_UP_MS ? 'alive' : null;
+  return now - last < BOSS_UP_MS ? 'due' : null;
+}
+export const BOSS_UP_TEXT = { alive: 'żyje', due: 'powinien już być' } as const;
 
 /** Abyss Outland runs every half hour, but only in two windows a day. Between them: "przerwa do 20:10" (this computer's clock), else null. */
 export const breakText = (id: EventId, next: number, now: number): string | null => (id === 'outland' && next - now > 30 * 60_000 ? `przerwa do ${localParts(next).time}` : null);

@@ -103,6 +103,10 @@ const ROWS: readonly [id: number, npc: number, region: BossRegion, name: string]
 
 export const FIELD_BOSSES: readonly FieldBoss[] = ROWS.map(([id, npc, region, name]) => ({ id, npc, region, name }));
 const BY_ID = new Map(FIELD_BOSSES.map((b) => [b.id, b]));
+const BY_NPC = new Map(FIELD_BOSSES.map((b) => [b.npc, b.id]));
+
+/** The map id of the field boss this monster is; undefined = not one. */
+export const fieldBossOfNpc = (code: number): number | undefined => BY_NPC.get(code);
 
 /** The region an id belongs to, by its range; null = no field boss of a known map. */
 export function bossRegion(id: number): BossRegion | null {
@@ -129,16 +133,20 @@ export interface FieldBossState {
   alive: boolean;
   /** When it comes back (or came, while alive); null = not given. */
   at: number | null;
-  /** When you last opened the map with it. */
+  /** When you last opened the map with it, or saw it die. */
   readAt: number;
+  /** It died next to you and the map was not opened since (it knows the time). */
+  killed?: boolean | undefined;
 }
 
-export type BossStatus = { kind: 'unknown' } | { kind: 'dead' } | { kind: 'alive' } | { kind: 'waiting'; leftMs: number } | { kind: 'due' };
+export type BossStatus = { kind: 'unknown' } | { kind: 'dead'; killed: boolean } | { kind: 'alive' } | { kind: 'waiting'; leftMs: number } | { kind: 'due' };
 
-/** unknown = its map was not read; dead = the map gave no time for it; alive = it stood there when the map was read; due = its time came since then, nobody looked yet. */
+export const deadText = (killed: boolean): string => (killed ? 'zabity, czas jest na mapie' : 'zabity, gra nie podaje czasu');
+
+/** unknown = its map was not read; dead = the map gave no time for it, or was not opened since it died next to you (killed); alive = it stood there when the map was read; due = its time came since then, nobody looked yet. */
 export function bossStatus(state: FieldBossState | undefined, now: number): BossStatus {
   if (!state) return { kind: 'unknown' };
   if (state.alive) return { kind: 'alive' };
-  if (state.at === null) return { kind: 'dead' };
+  if (state.at === null) return { kind: 'dead', killed: state.killed === true };
   return state.at > now ? { kind: 'waiting', leftMs: state.at - now } : { kind: 'due' };
 }

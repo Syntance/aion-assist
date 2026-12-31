@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { bossName, bossRegionName, bossStatus } from '@shared/fieldBosses';
+import { bossName, bossRegionName, bossStatus, deadText } from '@shared/fieldBosses';
 import { customNext } from '@shared/customTimers';
-import { breakText, dueNotices, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
+import { BOSS_UP_TEXT, breakText, dueNotices, eventBoss, eventTime, EVENT_NAMES, openText, siegeDelay } from '@shared/schedule';
 import { bossKey, customKey, inOrder } from '@shared/timerOrder';
 import type { OverlaySnapshot } from '@shared/types';
 import { compact } from '../format';
@@ -55,6 +55,8 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
   const manual = cfg.sort === 'manual';
   const rows: TimerRow[] = cfg.shown.map((id) => {
     const t = eventTime(id, cfg.region, now, siegeDelay(id, cfg.region, snap.fieldBosses));
+    const up = eventBoss(id, t.last, snap.fieldBosses, now);
+    if (up) return { key: id, name: EVENT_NAMES[id], text: BOSS_UP_TEXT[up], on: true, sort: 0 };
     return t.openUntil !== null
       ? { key: id, name: EVENT_NAMES[id], text: `${openText(id)}, ${countdown(t.openUntil - now)}`, on: true, sort: 0 }
       : { key: id, name: EVENT_NAMES[id], text: breakText(id, t.next, now) ?? countdown(t.next - now), on: false, sort: t.next };
@@ -81,7 +83,7 @@ export function timerRows(snap: Pick<OverlaySnapshot, 'settings' | 'fieldBosses'
     rows.push({
       key: bossKey(id),
       name: bossName(id),
-      text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? 'żyje' : status.kind === 'dead' ? 'zabity, gra nie podaje czasu' : 'powinien już być',
+      text: waiting ? countdown(status.leftMs) : status.kind === 'alive' ? BOSS_UP_TEXT.alive : status.kind === 'dead' ? deadText(status.killed) : BOSS_UP_TEXT.due,
       on: status.kind === 'alive' || status.kind === 'due',
       sort: waiting ? now + status.leftMs : status.kind === 'dead' ? Number.MAX_SAFE_INTEGER : 1,
     });
